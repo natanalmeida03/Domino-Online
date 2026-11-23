@@ -185,8 +185,8 @@ describe("MatchTable", () => {
         ...data,
         round: { ...round, board: { tiles: [[6, 6]], openingTile: null }, currentSeat: 0 },
         recentMoves: [
-          { seat: 3, type: "pass" },
-          { seat: 2, type: "play", tile: [6, 6], side: "left" },
+          { id: 2, seat: 3, type: "pass" },
+          { id: 1, seat: 2, type: "play", tile: [6, 6], side: "left" },
         ],
       },
     });

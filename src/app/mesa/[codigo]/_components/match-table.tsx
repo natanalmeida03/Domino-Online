@@ -194,7 +194,7 @@ export function MatchTable({
           {recentMoves.length > 0 ? (
             <ol aria-label="Últimas jogadas" className="flex flex-col items-center gap-0.5 text-[12px] text-sage">
               {recentMoves.slice(0, LOG_SIZE).map((move, index) => (
-                <li key={index} className={index === 0 ? "text-cream" : "opacity-70"}>
+                <li key={move.id} className={index === 0 ? "text-cream" : "opacity-70"}>
                   {describeMove(move, nameOf(move.seat))}
                 </li>
               ))}
@@ -298,7 +298,7 @@ export function MatchTable({
             type="button"
             disabled={pending}
             onClick={onPass}
-            className={`h-11 w-full rounded-lg border border-field-border-soft bg-field text-[15px] font-semibold text-cream hover:border-mustard ${focusRing}`}
+            className={`h-11 w-full rounded-lg border border-field-border-soft bg-field text-[15px] font-semibold text-cream transition hover:border-mustard disabled:cursor-wait disabled:opacity-60 disabled:hover:border-field-border-soft ${focusRing}`}
           >
             Passar a vez
           </button>
