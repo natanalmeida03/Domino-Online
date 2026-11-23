@@ -38,7 +38,9 @@ export function MatchResult({
   const lastRound = data.round.status === "finished" ? data.round : data.previousRound;
 
   return (
-    <div className="relative m-auto flex w-full max-w-[460px] flex-col gap-6 px-6 py-8 text-cream">
+    // Na mesa branca o resultado ganha um cartão escuro (`bg-table-card`); nas outras, é transparente.
+    <div className="relative m-auto flex w-full max-w-[460px] flex-col gap-6 rounded-[20px] bg-table-card px-6 py-8 text-cream">
+
       <header className="text-center">
         <h1 className="font-wonk font-display text-4xl leading-tight font-black">
           {won ? "Vitória!" : "Derrota"}

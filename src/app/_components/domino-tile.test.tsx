@@ -1,26 +1,41 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { DominoTile, tileImage } from "./domino-tile";
+import { pipColor, TILE_STYLES } from "@/lib/appearance/appearance";
+import { DominoTile, pipPositions } from "./domino-tile";
 
-describe("tileImage", () => {
-  it("usa o SVG clássico com o número menor primeiro", () => {
-    expect(tileImage([3, 5], "vertical")).toEqual({ src: "/tiles/classica/3-5.svg", rotate: 0 });
-    expect(tileImage([5, 3], "vertical")).toEqual({ src: "/tiles/classica/3-5.svg", rotate: 180 });
+describe("pipPositions", () => {
+  it("tem uma pinta para cada ponto, de 0 a 6", () => {
+    for (let value = 0; value <= 6; value++) expect(pipPositions(value)).toHaveLength(value);
   });
 
-  it("deitada, gira para a primeira metade ficar à esquerda", () => {
-    expect(tileImage([3, 5], "horizontal").rotate).toBe(-90);
-    expect(tileImage([5, 3], "horizontal").rotate).toBe(90);
-    expect(tileImage([6, 6], "horizontal")).toEqual({ src: "/tiles/classica/6-6.svg", rotate: -90 });
+  it("deixa as pintas dentro da metade da peça", () => {
+    for (let value = 0; value <= 6; value++) {
+      for (const [x, y] of pipPositions(value)) {
+        expect(x).toBeGreaterThan(8);
+        expect(x).toBeLessThan(56);
+        expect(y).toBeGreaterThan(8);
+        expect(y).toBeLessThan(56);
+      }
+    }
   });
 });
 
+function pipsOf(element: Element) {
+  return element.querySelectorAll("circle");
+}
+
 describe("DominoTile", () => {
-  it("mostra o SVG da peça, com rótulo", () => {
+  it("desenha as pintas das duas metades, com rótulo", () => {
     render(<DominoTile tile={[6, 3]} size={20} label="Peça 6 e 3" />);
     const tile = screen.getByRole("img", { name: "Peça 6 e 3" });
-    expect(tile.querySelector("img")?.getAttribute("src")).toBe("/tiles/classica/3-6.svg");
+    expect(pipsOf(tile)).toHaveLength(9);
     expect(tile).toHaveStyle({ width: "20px", height: "40px" });
+  });
+
+  it("põe a primeira metade em cima", () => {
+    render(<DominoTile tile={[1, 0]} size={20} label="Peça 1 e 0" />);
+    const [pip] = pipsOf(screen.getByRole("img", { name: "Peça 1 e 0" }));
+    expect(pip).toHaveAttribute("cy", "32");
   });
 
   it("deita a peça com o dobro da largura", () => {
@@ -28,10 +43,30 @@ describe("DominoTile", () => {
     expect(screen.getByRole("img", { name: "Peça 0 e 1" })).toHaveStyle({ width: "40px", height: "20px" });
   });
 
-  it("virada para baixo não mostra a peça e, sem rótulo, fica escondida", () => {
-    const { container } = render(<DominoTile tile={[6, 6]} size={10} faceDown />);
+  it.each(TILE_STYLES)("usa as cores da pedra $label", ({ value, palette }) => {
+    render(<DominoTile tile={[2, 5]} size={20} variant={value} label="Peça 2 e 5" />);
+    const tile = screen.getByRole("img", { name: "Peça 2 e 5" });
+    expect(tile.querySelector("svg")).toHaveAttribute("data-variant", value);
+    const pips = [...pipsOf(tile)].map((pip) => pip.getAttribute("fill"));
+    expect(pips).toEqual([...Array(2).fill(pipColor(palette, 2)), ...Array(5).fill(pipColor(palette, 5))]);
+  });
+
+  it("a madeira tem gradiente e veios", () => {
+    render(<DominoTile tile={[0, 0]} size={20} variant="wood" label="Carroça de branco" />);
+    const tile = screen.getByRole("img", { name: "Carroça de branco" });
+    expect(tile.querySelector("rect")?.getAttribute("fill")).toMatch(/^url\(#/);
+    expect(tile.querySelectorAll("path[stroke-opacity]")).toHaveLength(5);
+  });
+
+  it("sem estilo, usa a clássica", () => {
+    render(<DominoTile tile={[2, 5]} size={20} label="Peça 2 e 5" />);
+    expect(screen.getByRole("img").querySelector("svg")).toHaveAttribute("data-variant", "classic");
+  });
+
+  it("virada para baixo não mostra as pintas e, sem rótulo, fica escondida", () => {
+    const { container } = render(<DominoTile tile={[6, 6]} size={10} faceDown variant="blue" />);
     const tile = container.firstElementChild;
     expect(tile).toHaveAttribute("aria-hidden", "true");
-    expect(tile?.querySelector("img")).toBeNull();
+    expect(tile?.querySelector("[data-variant]")).toBeNull();
   });
 });

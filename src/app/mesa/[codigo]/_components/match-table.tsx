@@ -15,6 +15,7 @@ import {
   type SeatPosition,
 } from "@/lib/match/match-view";
 import type { PlayerRound } from "@/lib/match/player-round";
+import type { TileStyle } from "@/lib/appearance/appearance";
 import { BoardView } from "./board-view";
 import { Scoreboard } from "./scoreboard";
 import { SeatPanel } from "./seat-panel";
@@ -33,6 +34,10 @@ type MatchTableProps = {
   error: string | null;
   onPlay: (tile: Tile, side: Side) => void;
   onPass: () => void;
+  /** Estilo das pedras escolhido na aparência. */
+  tileStyle?: TileStyle;
+  /** Abre o diálogo de aparência. Sem ele, o botão não aparece. */
+  onOpenAppearance?: () => void;
 };
 
 /** Quantas jogadas aparecem no registro. */
@@ -64,6 +69,8 @@ export function MatchTable({
   error,
   onPlay,
   onPass,
+  tileStyle = "classic",
+  onOpenAppearance,
 }: MatchTableProps) {
   const { match, round, hand, recentMoves } = data;
   const [choosing, setChoosing] = useState<Tile | null>(null);
@@ -157,16 +164,28 @@ export function MatchTable({
     round.board.tiles.length === 0 && opening ? `, saindo com a ${tileName(opening).toLowerCase()}` : "";
 
   return (
-    <div className="relative flex w-full min-w-0 flex-1 flex-col gap-3 px-4 py-5 text-cream sm:gap-4 sm:px-8 sm:py-8">
+    <div className="relative flex w-full min-w-0 flex-1 flex-col gap-3 px-4 py-5 text-table-text sm:gap-4 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="font-wonk font-display text-2xl leading-tight font-black">Rodada {round.number}</h1>
-          <p role="status" className="text-[14px] text-sage">
+          <p role="status" className="text-[14px] text-table-muted">
             {turnText}
             {openingText}.
           </p>
         </div>
-        <Scoreboard score={match.score} viewerTeam={viewerTeam} targetScore={targetScore} compact />
+        <div className="flex flex-wrap items-center gap-2">
+          <Scoreboard score={match.score} viewerTeam={viewerTeam} targetScore={targetScore} compact />
+          {onOpenAppearance ? (
+            <button
+              type="button"
+              onClick={onOpenAppearance}
+              aria-haspopup="dialog"
+              className={`h-9 rounded-lg border border-field-border-soft bg-field px-3 text-[13px] font-semibold text-cream transition-colors hover:border-mustard ${focusRing}`}
+            >
+              Aparência
+            </button>
+          ) : null}
+        </div>
       </header>
 
       <p aria-live="polite" className="sr-only">
@@ -189,12 +208,13 @@ export function MatchTable({
               onPickSide={(side) => activeChoice && play(activeChoice, side)}
               dragging={dragging !== null}
               onDropTile={dropOnBoard}
+              tileStyle={tileStyle}
             />
           </div>
           {recentMoves.length > 0 ? (
-            <ol aria-label="Últimas jogadas" className="flex flex-col items-center gap-0.5 text-[12px] text-sage">
+            <ol aria-label="Últimas jogadas" className="flex flex-col items-center gap-0.5 text-[12px] text-table-muted">
               {recentMoves.slice(0, LOG_SIZE).map((move, index) => (
-                <li key={move.id} className={index === 0 ? "text-cream" : "opacity-70"}>
+                <li key={move.id} className={index === 0 ? "text-table-text" : "opacity-70"}>
                   {describeMove(move, nameOf(move.seat))}
                 </li>
               ))}
@@ -205,7 +225,7 @@ export function MatchTable({
 
       <section aria-labelledby="hand-title" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="hand-title" className="text-[13px] font-medium tracking-wide text-sage uppercase">
+          <h2 id="hand-title" className="text-[13px] font-medium tracking-wide text-table-muted uppercase">
             Sua mão
           </h2>
           <SeatPanel
@@ -255,14 +275,19 @@ export function MatchTable({
                         : `cursor-not-allowed ${myTurn ? "opacity-45" : "opacity-80"}`
                     }`}
                   >
-                    <DominoTile tile={tile} size={52} className="h-[76px]! w-[38px]! sm:h-[104px]! sm:w-[52px]!" />
+                    <DominoTile
+                      tile={tile}
+                      size={52}
+                      variant={tileStyle}
+                      className="h-[76px]! w-[38px]! sm:h-[104px]! sm:w-[52px]!"
+                    />
                   </button>
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="text-[15px] text-sage">Você não recebeu peças nesta rodada.</p>
+          <p className="text-[15px] text-table-muted">Você não recebeu peças nesta rodada.</p>
         )}
 
         {activeChoice && choiceSides.length === 2 && ends ? (
@@ -278,7 +303,7 @@ export function MatchTable({
                 ref={index === 0 ? firstSide : undefined}
                 type="button"
                 onClick={() => play(activeChoice, side)}
-                className={`h-11 flex-1 rounded-lg border border-mustard bg-mustard/15 px-2 text-[14px] font-semibold whitespace-nowrap sm:text-[15px] text-mustard hover:bg-mustard/25 ${focusRing}`}
+                className={`h-11 flex-1 rounded-lg border border-table-accent bg-mustard/15 px-2 text-[14px] font-semibold whitespace-nowrap sm:text-[15px] text-table-accent hover:bg-mustard/25 ${focusRing}`}
               >
                 Na ponta do {side === "left" ? ends[0] : ends[1]}
               </button>
@@ -286,7 +311,7 @@ export function MatchTable({
             <button
               type="button"
               onClick={() => setChoosing(null)}
-              className={`h-11 rounded-lg border border-cream/25 px-3 text-[14px] text-cream sm:text-[15px] hover:border-cream/50 ${focusRing}`}
+              className={`h-11 rounded-lg border border-table-text/25 px-3 text-[14px] text-table-text sm:text-[15px] hover:border-table-text/50 ${focusRing}`}
             >
               Cancelar
             </button>
@@ -305,7 +330,7 @@ export function MatchTable({
         ) : null}
 
         {error ? (
-          <p role="alert" className="text-center text-[14px] text-mustard">
+          <p role="alert" className="text-center text-[14px] text-table-accent">
             {error}
           </p>
         ) : null}

@@ -1,30 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useId, useState, type ReactNode } from "react";
+import { DominoTile } from "@/app/_components/domino-tile";
+import { TABLE_STYLES, TILE_STYLES, type Appearance } from "@/lib/appearance/appearance";
 import { Modal } from "./modal";
-
-export type TileStyle = "classic" | "dark" | "wood";
-export type TableStyle = "boteco" | "wood" | "night";
-
-export type Appearance = {
-  tiles: TileStyle;
-  table: TableStyle;
-};
-
-export const DEFAULT_APPEARANCE: Appearance = { tiles: "classic", table: "boteco" };
-
-const TILE_STYLES: readonly { value: TileStyle; label: string; src: string }[] = [
-  { value: "classic", label: "Clássica", src: "/room/tile-classic.svg" },
-  { value: "dark", label: "Escura", src: "/room/tile-dark.svg" },
-  { value: "wood", label: "Madeira", src: "/room/tile-wood.svg" },
-];
-
-const TABLE_STYLES: readonly { value: TableStyle; label: string; felt: string }[] = [
-  { value: "boteco", label: "Boteco", felt: "#28543f" },
-  { value: "wood", label: "Madeira", felt: "#795738" },
-  { value: "night", label: "Noturna", felt: "#263b4c" },
-];
 
 type AppearanceDialogProps = {
   open: boolean;
@@ -53,7 +32,7 @@ function StyleCard({ name, checked, isCurrent, label, onSelect, children }: Styl
         onChange={onSelect}
         className="peer sr-only"
       />
-      <span className="flex h-[164px] flex-col rounded-[10px] border border-parchment-line bg-parchment-dark p-2.5 transition-colors peer-checked:border-2 peer-checked:border-brass peer-checked:bg-paper peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-pine hover:border-brass sm:h-[150px]">
+      <span className="flex h-[150px] flex-col gap-2 rounded-[10px] border border-parchment-line bg-parchment-dark p-2.5 transition-colors peer-checked:border-2 peer-checked:border-brass peer-checked:bg-paper peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-pine hover:border-brass">
         <span className="flex flex-1 items-start justify-center">{children}</span>
         <span className="flex flex-col items-center gap-1 sm:flex-row sm:justify-between sm:px-1">
           <span className="text-[14px] font-semibold text-pine">{label}</span>
@@ -64,7 +43,7 @@ function StyleCard({ name, checked, isCurrent, label, onSelect, children }: Styl
   );
 }
 
-/** Modal "Do seu jeito": estilo das peças e da mesa (por enquanto só visual). */
+/** Modal "Do seu jeito": estilo das peças e da mesa, salvo no navegador do jogador. */
 export function AppearanceDialog({ open, current, onClose, onApply }: AppearanceDialogProps) {
   const id = useId();
   const [draft, setDraft] = useState(current);
@@ -93,7 +72,7 @@ export function AppearanceDialog({ open, current, onClose, onApply }: Appearance
             Do seu jeito
           </h2>
           <p id={`${id}-description`} className="mt-4 text-[15px] text-moss sm:mt-3">
-            Escolha as peças e a mesa da sua próxima partida.
+            Escolha as peças e a mesa das suas partidas.
           </p>
         </div>
         <button
@@ -108,7 +87,7 @@ export function AppearanceDialog({ open, current, onClose, onApply }: Appearance
 
       <fieldset className="mt-10 sm:mt-7">
         <legend className="text-[17px] font-bold text-pine">Estilo das peças</legend>
-        <div className="mt-5 grid grid-cols-3 gap-3 sm:gap-[22px]">
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-[18px]">
           {TILE_STYLES.map((style) => (
             <StyleCard
               key={style.value}
@@ -118,7 +97,12 @@ export function AppearanceDialog({ open, current, onClose, onApply }: Appearance
               isCurrent={current.tiles === style.value}
               onSelect={() => setDraft({ ...draft, tiles: style.value })}
             >
-              <Image src={style.src} alt="" width={54} height={96} unoptimized className="mt-px" />
+              <DominoTile
+                tile={[3, 5]}
+                size={44}
+                variant={style.value}
+                className="mt-0.5 drop-shadow-[0_3px_2px_rgb(26_36_23/0.2)]"
+              />
             </StyleCard>
           ))}
         </div>
@@ -126,7 +110,7 @@ export function AppearanceDialog({ open, current, onClose, onApply }: Appearance
 
       <fieldset className="mt-10 sm:mt-8">
         <legend className="text-[17px] font-bold text-pine">Estilo da mesa</legend>
-        <div className="mt-5 grid grid-cols-3 gap-3 sm:gap-[22px]">
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-[18px]">
           {TABLE_STYLES.map((style) => (
             <StyleCard
               key={style.value}
@@ -138,13 +122,21 @@ export function AppearanceDialog({ open, current, onClose, onApply }: Appearance
             >
               <span
                 aria-hidden
-                className="block h-[62px] w-full rounded-[9px] bg-[#66482e] p-1.5 sm:h-[89px]"
+                data-table-preview={style.value}
+                className="block h-[88px] w-full rounded-[9px] p-1.5"
+                style={{ backgroundColor: style.rim }}
               >
                 <span
-                  className="block h-full rounded-[6px] p-1.5"
-                  style={{ backgroundColor: style.felt }}
+                  className="block h-full rounded-[6px] p-1.5 shadow-[inset_0_2px_8px_rgb(0_0_0/0.18)]"
+                  style={{ backgroundColor: style.surface }}
                 >
-                  <span className="block h-full rounded-[4px] border border-[rgb(216_200_160/0.35)]" />
+                  <span
+                    className={`block h-full rounded-[4px] border ${
+                      style.value === "white"
+                        ? "border-[rgb(40_52_43/0.15)]"
+                        : "border-[rgb(216_200_160/0.35)]"
+                    }`}
+                  />
                 </span>
               </span>
             </StyleCard>
