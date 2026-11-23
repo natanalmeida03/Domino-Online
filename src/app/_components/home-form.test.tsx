@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HomeForm, PLAYER_NAME_STORAGE_KEY } from "./home-form";
+import { PLAYER_NAME_STORAGE_KEY } from "@/lib/player-name";
+import { HomeForm } from "./home-form";
 
 const push = vi.fn();
 const startGuestSession = vi.fn();

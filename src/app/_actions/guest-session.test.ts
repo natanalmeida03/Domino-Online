@@ -44,6 +44,7 @@ describe("startGuestSession", () => {
     await expect(startGuestSession("  Natan   Almeida ")).resolves.toEqual({
       ok: true,
       name: "Natan Almeida",
+      userId: "novo-usuario",
     });
 
     expect(auth.signInAnonymously).toHaveBeenCalledWith({
@@ -57,7 +58,11 @@ describe("startGuestSession", () => {
   it("com sessão existente, reaproveita o usuário e atualiza o nome", async () => {
     auth.getClaims.mockResolvedValue({ data: { claims: { sub: "usuario-1" } }, error: null });
 
-    await expect(startGuestSession("Natan")).resolves.toEqual({ ok: true, name: "Natan" });
+    await expect(startGuestSession("Natan")).resolves.toEqual({
+      ok: true,
+      name: "Natan",
+      userId: "usuario-1",
+    });
 
     expect(auth.signInAnonymously).not.toHaveBeenCalled();
     expect(auth.updateUser).toHaveBeenCalledWith({ data: { display_name: "Natan" } });

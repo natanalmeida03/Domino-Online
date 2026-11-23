@@ -75,18 +75,31 @@ describe("WaitingRoom", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<WaitingRoomDemo code="7K4P2" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Copiar convite" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
-    expect(await screen.findByRole("button", { name: "Convite copiado!" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Link copiado!" })).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/mesa/7K4P2`);
     expect(screen.getByText("Link do convite copiado.")).toBeInTheDocument();
+  });
+
+  it("copia só o código da mesa", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código" }));
+
+    expect(await screen.findByRole("button", { name: "Código copiado!" })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith("7K4P2");
+    expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
+    expect(screen.getByText("Código da mesa copiado.")).toBeInTheDocument();
   });
 
   it("mostra o link quando não consegue copiar", async () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     render(<WaitingRoomDemo code="7K4P2" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Copiar convite" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       `${window.location.origin}/mesa/7K4P2`,

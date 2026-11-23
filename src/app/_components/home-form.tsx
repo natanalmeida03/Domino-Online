@@ -3,9 +3,11 @@
 import { useId, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { startGuestSession } from "@/app/_actions/guest-session";
-import { PLAYER_NAME_MAX_LENGTH, validatePlayerName } from "@/lib/player-name";
-
-export const PLAYER_NAME_STORAGE_KEY = "domino:player-name";
+import {
+  PLAYER_NAME_MAX_LENGTH,
+  PLAYER_NAME_STORAGE_KEY,
+  validatePlayerName,
+} from "@/lib/player-name";
 
 const ROUTES = {
   play: "/jogar",
