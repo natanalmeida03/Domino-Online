@@ -9,7 +9,7 @@
  * Função pura, medida em "unidades": o lado menor da peça é 1 e o maior é 2.
  */
 
-import { isDouble, type Tile } from "@/lib/game";
+import { fits, isDouble, placeTile, type Side, type Tile } from "@/lib/game";
 
 /** Sentido em que a fileira corre naquele trecho. */
 export type BoardFlow = "right" | "left" | "down";
@@ -160,4 +160,49 @@ export function layoutBoard(tiles: readonly Tile[], unitsPerRow: number): BoardL
     height: maxY - minY,
     cells: cells.map((cell) => ({ ...cell, x: cell.x - minX, y: cell.y - minY })),
   };
+}
+
+/**
+ * Encaixe da peça escolhida numa ponta da mesa: onde e como ela ficaria se fosse jogada ali,
+ * nas mesmas coordenadas de `layoutBoard(tiles, unitsPerRow)` (pode sair um pouco da área,
+ * com `x` ou `y` negativos). Na ponta esquerda, o encaixe fica antes da primeira peça, na
+ * primeira linha; na direita, segue a fileira, dobrando na borda se for o caso. Devolve
+ * `null` na mesa vazia ou se a peça não encaixa na ponta.
+ */
+export function ghostCell(
+  tiles: readonly Tile[],
+  tile: Tile,
+  side: Side,
+  unitsPerRow: number,
+): BoardCell | null {
+  const board = { tiles, openingTile: null };
+  if (tiles.length === 0 || !fits(board, tile, side)) return null;
+  const base = layoutBoard(tiles, unitsPerRow);
+  const placed = placeTile(board, tile, side).tiles;
+
+  if (side === "left") {
+    // A primeira linha corre sempre da esquerda para a direita.
+    const first = base.cells[0];
+    const middle = first.double ? first.y + 1 : first.y + 0.5;
+    const double = isDouble(tile);
+    const length = double ? 1 : 2;
+    return {
+      tile: placed[0],
+      index: -1,
+      double,
+      orientation: double ? "vertical" : "horizontal",
+      flow: "right",
+      x: first.x - length,
+      y: double ? middle - 1 : middle - 0.5,
+      width: length,
+      height: double ? 2 : 1,
+    };
+  }
+
+  // Na ponta direita, a fileira continua igual; só a origem pode mudar com a peça nova.
+  const next = layoutBoard(placed, unitsPerRow);
+  const dx = base.cells[0].x - next.cells[0].x;
+  const dy = base.cells[0].y - next.cells[0].y;
+  const cell = next.cells[next.cells.length - 1];
+  return { ...cell, x: cell.x + dx, y: cell.y + dy };
 }

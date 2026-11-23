@@ -55,8 +55,9 @@ const AREA: Readonly<Record<Exclude<SeatPosition, "bottom">, string>> = {
 /**
  * Mesa da rodada em andamento, no tema "mesa de bar": as peças jogadas no centro, o parceiro
  * em frente, os adversários dos lados e a mão do jogador embaixo, com as jogadas possíveis
- * destacadas. Joga-se clicando na peça (e na ponta, se ela couber nas duas), arrastando a
- * peça para a mesa ou só pelo teclado.
+ * destacadas. Com a peça na mão (arrastada ou à espera da ponta), a mesa mostra encaixes
+ * tracejados onde ela pode entrar. Joga-se clicando na peça (e no encaixe, se ela couber nas
+ * duas pontas), arrastando a peça para a mesa ou só pelo teclado.
  */
 export function MatchTable({
   data,
@@ -93,7 +94,9 @@ export function MatchTable({
   const activeChoice = myTurn && !pending ? choosing : null;
   const choiceSides = activeChoice && hand ? sidesFor(hand, round.board, activeChoice) : [];
   const dragSides = dragging && hand ? sidesFor(hand, round.board, dragging) : [];
-  const targets = choiceSides.length === 2 ? choiceSides : dragSides.length === 2 ? dragSides : [];
+  // Peça "na mão" do jogador: a arrastada ou a que espera a escolha da ponta.
+  const heldTile = dragging ?? activeChoice;
+  const targets = dragging ? dragSides : choiceSides;
 
   useEffect(() => {
     if (activeChoice) firstSide.current?.focus();
@@ -204,8 +207,9 @@ export function MatchTable({
           <div className="flex flex-1 items-center">
             <BoardView
               board={round.board}
+              tile={myTurn && !pending ? heldTile : null}
               targets={myTurn && !pending ? targets : []}
-              onPickSide={(side) => activeChoice && play(activeChoice, side)}
+              onPickSide={(side) => heldTile && play(heldTile, side)}
               dragging={dragging !== null}
               onDropTile={dropOnBoard}
               tileStyle={tileStyle}

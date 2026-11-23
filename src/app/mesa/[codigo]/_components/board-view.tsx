@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { DominoTile } from "@/app/_components/domino-tile";
-import { getEnds, type Board, type Side } from "@/lib/game";
-import { layoutBoard, type BoardCell, type BoardFlow } from "@/lib/match/board-layout";
+import { getEnds, isDouble, type Board, type Side, type Tile } from "@/lib/game";
+import { ghostCell, layoutBoard, type BoardCell } from "@/lib/match/board-layout";
 import { tileName } from "@/lib/match/match-view";
 import type { TileStyle } from "@/lib/appearance/appearance";
 
 type BoardViewProps = {
   board: Board;
-  /** Pontas em que a peça escolhida (ou arrastada) pode ser jogada. */
+  /** Peça escolhida ou arrastada da mão, ou `null`. */
+  tile: Tile | null;
+  /** Pontas em que essa peça pode ser jogada. */
   targets: readonly Side[];
   onPickSide: (side: Side) => void;
   /** Uma peça da mão está sendo arrastada sobre a mesa. */
@@ -44,20 +46,26 @@ export function unitFor(width: number): number {
   return Math.max(14, Math.min(26, Math.floor(width / 17)));
 }
 
-/** Metade da peça que fica livre na ponta direita, conforme o sentido da fileira ali. */
-const RIGHT_END_HALF = { right: "end", left: "start", down: "bottom" } as const satisfies Record<BoardFlow, string>;
-
 function allowDrop(event: DragEvent) {
   event.preventDefault();
   event.dataTransfer.dropEffect = "move";
 }
 
+/** Contorno tracejado do encaixe, mais forte com a peça arrastada em cima dele. */
+function ghostClass(active: boolean) {
+  return `rounded-[6px] border-2 border-dashed outline-none transition-colors ${
+    active ? "border-mustard bg-mustard/35" : "border-mustard/80 bg-mustard/10 hover:bg-mustard/25"
+  }`;
+}
+
 /**
  * Peças jogadas, em sequência, com os carroções atravessados e a fileira dobrando ao chegar
- * na borda. Quando a peça escolhida cabe nas duas pontas, as pontas viram botões.
+ * na borda. Com uma peça da mão escolhida ou arrastada, cada lugar onde ela pode entrar
+ * aparece como um encaixe tracejado, no formato e na posição em que ela ficaria.
  */
 export function BoardView({
   board,
+  tile,
   targets,
   onPickSide,
   dragging,
@@ -65,57 +73,25 @@ export function BoardView({
   tileStyle = "classic",
 }: BoardViewProps) {
   const [ref, width] = useWidth();
+  const [over, setOver] = useState<Side | null>(null);
   const unit = unitFor(width);
   // Uma unidade de folga: a bucha atravessada na coluna da dobra passa meia unidade da borda.
-  const layout = layoutBoard(board.tiles, Math.floor(width / unit) - 1);
+  const units = Math.floor(width / unit) - 1;
+  const layout = layoutBoard(board.tiles, units);
   const ends = getEnds(board);
-  const last = board.tiles.length - 1;
+  const ghosts = tile
+    ? targets.flatMap((side) => {
+        const cell = ghostCell(board.tiles, tile, side, units);
+        return cell ? [{ side, cell }] : [];
+      })
+    : [];
 
-  function endButton(side: Side, half: "start" | "end" | "bottom" | "full") {
-    if (!ends || !targets.includes(side)) return null;
-    const value = side === "left" ? ends[0] : ends[1];
-    const position = {
-      full: "inset-0",
-      start: "inset-y-0 left-0 w-1/2",
-      end: "inset-y-0 right-0 w-1/2",
-      bottom: "inset-x-0 bottom-0 h-1/2",
-    }[half];
-    return (
-      <button
-        key={side}
-        type="button"
-        data-end={side}
-        // Atalho para o mouse e para soltar a peça arrastada; no teclado e no leitor de tela,
-        // a escolha da ponta fica nos botões abaixo da mão.
-        aria-hidden
-        tabIndex={-1}
-        title={`Jogar na ponta do ${value}`}
-        onClick={() => onPickSide(side)}
-        onDragOver={allowDrop}
-        onDrop={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onDropTile(side);
-        }}
-        className={`absolute ${position} z-10 animate-pulse rounded-[5px] bg-mustard/35 ring-2 ring-mustard outline-none focus-visible:animate-none focus-visible:bg-mustard/60 focus-visible:ring-4`}
-      />
-    );
-  }
+  // Os encaixes podem sair um pouco da área da fileira; ela fica parada, sem pular para o lado.
+  const place = (cell: BoardCell) => ({ left: cell.x * unit, top: cell.y * unit });
 
-  function cellTargets(cell: BoardCell) {
-    const buttons = [];
-    const isLeftEnd = cell.index === 0;
-    const isRightEnd = cell.index === last;
-    if (cell.double) {
-      if (isLeftEnd) buttons.push(endButton("left", "full"));
-      else if (isRightEnd) buttons.push(endButton("right", "full"));
-      return buttons;
-    }
-    // A ponta esquerda abre a primeira linha (sempre da esquerda para a direita).
-    if (isLeftEnd) buttons.push(endButton("left", "start"));
-    if (isRightEnd) buttons.push(endButton("right", RIGHT_END_HALF[cell.flow]));
-    return buttons;
-  }
+  // Na mesa vazia, o encaixe do meio recebe a peça (deitada, ou em pé se for bucha).
+  const emptyTarget = board.tiles.length === 0 && tile !== null && targets.length > 0;
+  const upright = emptyTarget && isDouble(tile);
 
   return (
     <div
@@ -123,19 +99,36 @@ export function BoardView({
       onDragOver={dragging ? allowDrop : undefined}
       onDrop={(event) => {
         event.preventDefault();
+        setOver(null);
         onDropTile(null);
       }}
       className={`flex min-h-32 w-full min-w-0 items-center justify-center rounded-2xl transition ${
-        dragging ? "bg-mustard/10 outline-2 outline-dashed outline-mustard/60" : ""
+        dragging ? "bg-mustard/5" : ""
       }`}
     >
       {board.tiles.length === 0 ? (
         <div className="flex flex-col items-center gap-2 text-center text-[14px] text-table-muted">
-          <div
-            aria-hidden
-            className="rounded-[6px] border-2 border-dashed border-table-text/25"
-            style={{ width: unit * 2, height: unit }}
-          />
+          {emptyTarget ? (
+            <button
+              type="button"
+              data-end="left"
+              aria-hidden
+              tabIndex={-1}
+              title="Jogar aqui"
+              onClick={() => onPickSide(targets[0])}
+              onDragOver={allowDrop}
+              onDragEnter={() => setOver("left")}
+              onDragLeave={() => setOver(null)}
+              className={`cursor-pointer ${ghostClass(over === "left")}`}
+              style={{ width: unit * (upright ? 1 : 2), height: unit * (upright ? 2 : 1) }}
+            />
+          ) : (
+            <div
+              aria-hidden
+              className="rounded-[6px] border-2 border-dashed border-table-text/25"
+              style={{ width: unit * 2, height: unit }}
+            />
+          )}
           <p>
             {board.openingTile
               ? `Saída com a ${tileName(board.openingTile).toLowerCase()}`
@@ -156,7 +149,7 @@ export function BoardView({
               key={cell.index}
               role="listitem"
               className="absolute drop-shadow-[0_2px_1px_rgb(0_0_0/0.35)]"
-              style={{ left: cell.x * unit, top: cell.y * unit }}
+              style={place(cell)}
             >
               <DominoTile
                 tile={cell.tile}
@@ -165,8 +158,31 @@ export function BoardView({
                 variant={tileStyle}
                 label={tileName(board.tiles[cell.index])}
               />
-              {cellTargets(cell)}
             </div>
+          ))}
+          {ghosts.map(({ side, cell }) => (
+            <button
+              key={side}
+              type="button"
+              data-end={side}
+              // Atalho para o mouse e para soltar a peça arrastada; no teclado e no leitor de
+              // tela, a escolha da ponta fica nos botões abaixo da mão.
+              aria-hidden
+              tabIndex={-1}
+              title={ends ? `Jogar na ponta do ${side === "left" ? ends[0] : ends[1]}` : undefined}
+              onClick={() => onPickSide(side)}
+              onDragOver={allowDrop}
+              onDragEnter={() => setOver(side)}
+              onDragLeave={() => setOver((current) => (current === side ? null : current))}
+              onDrop={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setOver(null);
+                onDropTile(side);
+              }}
+              className={`absolute z-10 cursor-pointer ${ghostClass(over === side)}`}
+              style={{ ...place(cell), width: cell.width * unit, height: cell.height * unit }}
+            />
           ))}
         </div>
       )}
