@@ -38,7 +38,7 @@ npm install
 
 # Configurar variáveis de ambiente
 cp .env.example .env.local
-# Preencha NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+# Preencha NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY
 
 # Rodar em desenvolvimento (http://localhost:3000)
 npm run dev
@@ -47,10 +47,50 @@ npm run dev
 ### Supabase
 
 1. Crie um projeto em [supabase.com/dashboard](https://supabase.com/dashboard).
-2. Em **Project Settings → API Keys**, copie a URL do projeto e a chave **publishable**.
-3. Cole os valores no `.env.local`.
+2. Em **Project Settings → API Keys**, copie a URL do projeto, a chave **publishable** e a
+   chave **secret**.
+3. Cole os valores no `.env.local`. A chave secreta (`SUPABASE_SECRET_KEY`) é usada só no
+   servidor, em [`src/lib/supabase/admin.ts`](src/lib/supabase/admin.ts); nunca a exponha
+   com o prefixo `NEXT_PUBLIC_`.
+4. Ative o login anônimo em **Authentication → Sign In / Providers → Allow anonymous
+   sign-ins**. Em **Authentication → Rate Limits**, confira o limite de logins anônimos
+   por hora por IP.
+5. Aplique as migrations (veja abaixo).
 
 O app abre mesmo sem o `.env.local`, mas os recursos do Supabase ficam desativados.
+
+#### Autenticação
+
+O jogador só informa o nome na tela inicial. Ao clicar em **Jogar online**, **Criar mesa** ou
+**Entrar com código**, a Server Function [`startGuestSession`](src/app/_actions/guest-session.ts)
+valida o nome, cria (ou reaproveita) uma sessão anônima do Supabase e grava o nome nos
+metadados do usuário e na tabela `profiles`.
+
+Os clientes só **leem** dados (com RLS). Toda escrita passa por Server Functions que validam
+a ação antes de gravar com o cliente administrativo.
+
+#### Migrations e tipos
+
+Toda mudança de schema entra por migration versionada em `supabase/migrations/`; não altere
+o banco pelo painel. A Supabase CLI já vem nas dependências de desenvolvimento.
+
+```bash
+# Uma vez: entrar na CLI e vincular o projeto (o ref está na URL do painel)
+npx supabase login
+npx supabase link --project-ref <ref-do-projeto>
+
+# Criar uma migration nova
+npx supabase migration new nome_da_mudanca
+
+# Aplicar as migrations pendentes no projeto vinculado
+npx supabase db push
+
+# Regenerar os tipos em src/lib/supabase/database.types.ts
+npm run db:types
+```
+
+Os clientes de `src/lib/supabase/` são tipados com o `Database` gerado; rode
+`npm run db:types` depois de cada migration e versione o arquivo gerado.
 
 ### Scripts
 
@@ -63,6 +103,7 @@ O app abre mesmo sem o `.env.local`, mas os recursos do Supabase ficam desativad
 | `npm run typecheck`  | Checagem de tipos                  |
 | `npm test`           | Testes                             |
 | `npm run test:watch` | Testes em modo watch               |
+| `npm run db:types`   | Gera os tipos do banco (Supabase)  |
 
 ## Fluxo de trabalho
 

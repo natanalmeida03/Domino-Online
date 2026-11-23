@@ -1,11 +1,16 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeForm, PLAYER_NAME_STORAGE_KEY } from "./home-form";
 
 const push = vi.fn();
+const startGuestSession = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
+}));
+
+vi.mock("@/app/_actions/guest-session", () => ({
+  startGuestSession: (name: string) => startGuestSession(name),
 }));
 
 function typeName(value: string) {
@@ -15,6 +20,8 @@ function typeName(value: string) {
 describe("HomeForm", () => {
   beforeEach(() => {
     push.mockReset();
+    startGuestSession.mockReset();
+    startGuestSession.mockImplementation(async (name: string) => ({ ok: true, name }));
     window.localStorage.clear();
   });
 
@@ -31,6 +38,7 @@ describe("HomeForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Jogar online" }));
 
     expect(push).not.toHaveBeenCalled();
+    expect(startGuestSession).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Informe seu nome para jogar.",
     );
@@ -49,13 +57,25 @@ describe("HomeForm", () => {
     ["Jogar online", "/jogar"],
     ["Criar mesa", "/mesa/nova"],
     ["Entrar com código", "/mesa/entrar"],
-  ])("com nome válido, %s leva para %s e guarda o nome", (label, href) => {
+  ])("com nome válido, %s inicia a sessão, leva para %s e guarda o nome", async (label, href) => {
     render(<HomeForm />);
     typeName("  Natan ");
     fireEvent.click(screen.getByRole("button", { name: label }));
 
-    expect(push).toHaveBeenCalledWith(href);
+    await waitFor(() => expect(push).toHaveBeenCalledWith(href));
+    expect(startGuestSession).toHaveBeenCalledWith("Natan");
     expect(window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY)).toBe("Natan");
+  });
+
+  it("mostra o erro do servidor e não navega quando a sessão falha", async () => {
+    startGuestSession.mockResolvedValue({ ok: false, error: "Não foi possível entrar agora." });
+    render(<HomeForm />);
+    typeName("Natan");
+    fireEvent.click(screen.getByRole("button", { name: "Jogar online" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível entrar agora.");
+    expect(push).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY)).toBeNull();
   });
 
   it("limpa o erro quando o jogador volta a digitar", () => {
