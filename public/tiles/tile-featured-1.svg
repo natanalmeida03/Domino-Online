@@ -1,0 +1,23 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="92" height="171" viewBox="0 0 92 171" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pedra em destaque" filter="url(#filter0_d_0_12)">
+<rect x="4" width="78" height="156" rx="9.36" fill="#FFF5DD"/>
+<rect id="Divis&#195;&#179;ria" x="14.92" y="77.28" width="56.16" height="1.44" rx="0.72" fill="#CBBE9E"/>
+<circle id="Ponto" cx="25.84" cy="21.84" r="5.07" fill="#24243B"/>
+<circle id="Ponto_2" cx="60.16" cy="56.16" r="5.07" fill="#24243B"/>
+<circle id="Ponto_3" cx="25.84" cy="99.84" r="5.07" fill="#24243B"/>
+<circle id="Ponto_4" cx="60.16" cy="99.84" r="5.07" fill="#24243B"/>
+<circle id="Ponto_5" cx="25.84" cy="134.16" r="5.07" fill="#24243B"/>
+<circle id="Ponto_6" cx="60.16" cy="134.16" r="5.07" fill="#24243B"/>
+</g>
+<defs>
+<filter id="filter0_d_0_12" x="0" y="0" width="92" height="171" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="3" dy="8"/>
+<feGaussianBlur stdDeviation="3.5"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.03 0 0 0 0 0.06 0 0 0 0 0.03 0 0 0 0.38 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_12"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_12" result="shape"/>
+</filter>
+</defs>
+</svg>
