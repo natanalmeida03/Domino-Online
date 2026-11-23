@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { startNextRound } from "@/app/_actions/match";
 import type { RoomView } from "@/app/_actions/room-view";
@@ -9,6 +9,7 @@ import { claimTurnTimeout, passTurn, playTile, type MoveActionResult } from "@/a
 import { leaveRoom, playAgain } from "@/app/_actions/waiting-room";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { teamOf, turnSecondsLeft, type Seat, type Side, type Tile } from "@/lib/game";
+import { applyOptimisticMove, roundToShow, type OptimisticMove } from "@/lib/match/optimistic-move";
 import { loadPlayerRound, type PlayerRound } from "@/lib/match/player-round";
 import { createClient } from "@/lib/supabase/client";
 import { useAppearance } from "@/app/_components/use-appearance";
@@ -29,12 +30,16 @@ const NEXT_ROUND_FALLBACK_MS = 3000;
 /**
  * Partida em andamento. Cada jogador lê, com o próprio login (RLS), o estado público da
  * rodada e só a própria mão, e recarrega quando a partida, a rodada ou as jogadas mudam no
- * banco. As jogadas vão para as Server Functions, que validam e gravam.
+ * banco. As jogadas vão para as Server Functions, que validam e gravam; enquanto isso, a
+ * própria jogada já aparece na tela (estado otimista) e some se o servidor recusar.
  */
 export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const { roomId, viewerId, players, targetScore, turnTime } = view;
   const router = useRouter();
-  const [data, setData] = useState<PlayerRound | null>(null);
+  const [serverData, setData] = useState<PlayerRound | null>(null);
+  /** Jogada do próprio jogador já aplicada na tela, à espera do servidor. */
+  const [optimistic, setOptimistic] = useState<PlayerRound | null>(null);
+  const data = useMemo(() => roundToShow(serverData, optimistic), [serverData, optimistic]);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -47,6 +52,8 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const loading = useRef(false);
   const reloadAgain = useRef(false);
   const firstLoad = useRef(true);
+  /** Uma jogada otimista por vez: evita mandar a mesma jogada duas vezes num clique duplo. */
+  const sendingMove = useRef(false);
   const lastTimeoutClaim = useRef<{ key: string; at: number } | null>(null);
 
   /** Recarrega; pedidos que chegam durante uma carga viram uma carga só depois. */
@@ -130,6 +137,40 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     [reload],
   );
 
+  const viewerSeat = (players.find((p) => p.userId === viewerId)?.seat ?? 0) as Seat;
+
+  /**
+   * Jogada ou passe do próprio jogador: aparece na tela na hora e vai para o servidor. Se o
+   * servidor recusar, o estado otimista é descartado e a tela volta ao estado real.
+   */
+  const playMove = (move: OptimisticMove, action: () => Promise<MoveActionResult>) => {
+    if (sendingMove.current) return;
+    const next = data ? applyOptimisticMove(data, viewerSeat, move, new Date()) : null;
+    if (!next) {
+      run(action);
+      return;
+    }
+    sendingMove.current = true;
+    setError(null);
+    setOptimistic(next);
+    const discard = (message: string) => {
+      setOptimistic((current) => (current === next ? null : current));
+      setError(message);
+    };
+    void action()
+      .then((result) => {
+        if (!result.ok) discard(result.message);
+      })
+      .catch((cause: unknown) => {
+        console.error("Falha ao enviar a jogada:", cause);
+        discard("Não foi possível fazer a jogada. Tente de novo.");
+      })
+      .finally(() => {
+        sendingMove.current = false;
+        reload();
+      });
+  };
+
   // Tempo esgotado: qualquer jogador pede ao servidor a jogada automática (uma por vez).
   useEffect(() => {
     if (!round || !roundPlaying || secondsLeft !== 0) return;
@@ -176,8 +217,7 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     />
   );
 
-  const viewerSeat = players.find((p) => p.userId === viewerId)?.seat ?? 0;
-  const viewerTeam = teamOf(viewerSeat as Seat);
+  const viewerTeam = teamOf(viewerSeat);
 
   if (match.status === "finished") {
     return (
@@ -234,8 +274,10 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
         turnTime={turnTime}
         pending={pending}
         error={error}
-        onPlay={(tile: Tile, side: Side) => run(() => playTile(round.id, tile, side))}
-        onPass={() => run(() => passTurn(round.id))}
+        onPlay={(tile: Tile, side: Side) =>
+          playMove({ type: "play", tile, side }, () => playTile(round.id, tile, side))
+        }
+        onPass={() => playMove({ type: "pass" }, () => passTurn(round.id))}
       />
       {summary ? (
         <Modal
