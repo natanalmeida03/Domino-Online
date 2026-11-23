@@ -2,7 +2,9 @@
  * Como desenhar a fileira de peças da mesa: deitada, da esquerda para a direita, e, ao chegar
  * na borda, dobrando como uma cobra. Na dobra, 2 peças em pé descem encostadas na ponta da
  * última peça deitada, e a linha seguinte sai de baixo da segunda, no sentido contrário,
- * como na mesa de verdade. Os carroções das linhas deitadas ficam atravessados.
+ * como na mesa de verdade. A bucha fica sempre atravessada (ao contrário das outras peças)
+ * e nunca fecha um canto: se ela for a última da linha, a coluna desce embaixo dela, e na
+ * coluna ela nunca é a última. Atravessada na coluna, ela passa meia unidade de cada lado.
  *
  * Função pura, medida em "unidades": o lado menor da peça é 1 e o maior é 2.
  */
@@ -35,7 +37,7 @@ export type BoardLayout = {
   cells: BoardCell[];
 };
 
-/** Peças em pé em cada dobra da fileira (no mínimo; mais uma se a última for bucha). */
+/** Peças em cada dobra da fileira (no mínimo; mais uma se a última for bucha). */
 export const TURN_TILES = 2;
 
 /** Largura mínima: uma peça deitada e uma coluna de dobra de cada lado. */
@@ -63,20 +65,40 @@ export function layoutBoard(tiles: readonly Tile[], unitsPerRow: number): BoardL
     const double = isDouble(tile);
     const length = double ? 1 : 2;
 
-    const full =
-      flow === "right" ? cursor + length > limit - 1 : flow === "left" ? cursor - length < 1 : false;
-    if (full && inRun > 0) {
-      // A primeira peça em pé encosta a metade de cima na ponta da última peça deitada.
-      turnX = flow === "right" ? cursor : cursor - 1;
-      cursor = middle - 0.5;
-      flow = "down";
+    if (flow !== "down" && !afterTurn && inRun > 0) {
+      // A bucha (1 unidade) ainda cabe no lugar da coluna de dobra; a peça deitada, não.
+      const fits =
+        flow === "right"
+          ? cursor + length <= limit - 1 || (double && cursor + 1 <= limit)
+          : cursor - length >= 1 || (double && cursor - 1 >= 0);
+      if (!fits) {
+        const last = cells[cells.length - 1];
+        if (last.double && last.orientation === "vertical") {
+          // A bucha não pode ficar no canto com a curva ao lado: a coluna desce embaixo dela,
+          // e ela, já em pé, conta como uma das peças em pé da curva.
+          turnX = last.x;
+          cursor = last.y + last.height;
+          inTurn = 1;
+        } else {
+          // A primeira peça em pé encosta a metade de cima na ponta da última peça deitada.
+          turnX = flow === "right" ? cursor : cursor - 1;
+          cursor = middle - 0.5;
+        }
+        flow = "down";
+      }
     }
 
     if (flow === "down") {
-      cells.push({ tile, index, double, orientation: "vertical", flow, x: turnX, y: cursor, width: 1, height: 2 });
-      cursor += 2;
+      if (double) {
+        // Na coluna, a bucha fica atravessada (deitada), centrada nela.
+        cells.push({ tile, index, double, orientation: "horizontal", flow, x: turnX - 0.5, y: cursor, width: 2, height: 1 });
+        cursor += 1;
+      } else {
+        cells.push({ tile, index, double, orientation: "vertical", flow, x: turnX, y: cursor, width: 1, height: 2 });
+        cursor += 2;
+      }
       inTurn += 1;
-      // A bucha nunca fecha a curva: se a última peça em pé for bucha, a coluna desce mais uma.
+      // A bucha nunca fecha a curva: se a última da coluna for bucha, a coluna desce mais uma.
       if (inTurn >= TURN_TILES && !double) {
         // A linha seguinte sai de baixo da última peça em pé, no sentido contrário.
         middle = cursor + 0.5;

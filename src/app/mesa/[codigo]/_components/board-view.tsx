@@ -56,7 +56,8 @@ function allowDrop(event: DragEvent) {
 export function BoardView({ board, targets, onPickSide, dragging, onDropTile }: BoardViewProps) {
   const [ref, width] = useWidth();
   const unit = unitFor(width);
-  const layout = layoutBoard(board.tiles, Math.floor(width / unit));
+  // Uma unidade de folga: a bucha atravessada na coluna da dobra passa meia unidade da borda.
+  const layout = layoutBoard(board.tiles, Math.floor(width / unit) - 1);
   const ends = getEnds(board);
   const last = board.tiles.length - 1;
 

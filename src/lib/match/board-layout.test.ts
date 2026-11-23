@@ -42,20 +42,19 @@ describe("layoutBoard", () => {
   });
 
   it("dobra na borda com 2 peças em pé e volta da direita para a esquerda", () => {
-    // Linhas deitadas entre as colunas 1 e 7: 1|6, 6|6, 6|3 ocupam 5 unidades; 3|3 ainda cabe.
-    const { cells } = layoutBoard(chain, 8);
-    expect(flows(cells)).toEqual(["right", "right", "right", "right", "down", "down", "left", "left", "left", "left"]);
+    // Linhas deitadas entre as colunas 1 e 9: 1|6, 6|6, 6|3, 3|3, 3|5 ocupam 8 unidades.
+    const { cells } = layoutBoard(chain, 10);
+    expect(flows(cells)).toEqual(["right", "right", "right", "right", "right", "down", "down", "left", "left", "left"]);
 
-    const turn = cells.filter((cell) => cell.flow === "down").slice(0, TURN_TILES);
+    const turn = cells.filter((cell) => cell.flow === "down");
     expect(turn.map((cell) => cell.orientation)).toEqual(["vertical", "vertical"]);
     // Em pé, a peça mantém a ordem da fileira: a metade de cima encosta na peça anterior.
     expect(turn.map((cell) => cell.tile)).toEqual([
-      [3, 5],
       [5, 2],
+      [2, 0],
     ]);
     // Na volta, cada peça aparece virada para as pontas continuarem encostando.
     expect(cells.filter((cell) => cell.flow === "left").map((cell) => cell.tile)).toEqual([
-      [0, 2],
       [4, 0],
       [4, 4],
       [1, 4],
@@ -76,10 +75,32 @@ describe("layoutBoard", () => {
     expect(flows(cells)).toEqual(["right", "right", "down", "down", "down", "left"]);
     const turn = cells.filter((cell) => cell.flow === "down");
     expect(turn.at(-1)!.double).toBe(false);
+    // Na coluna, a bucha fica atravessada (deitada), ao contrário das peças em pé.
+    expect(turn.map((cell) => cell.orientation)).toEqual(["vertical", "horizontal", "vertical"]);
+  });
+
+  it("desce a curva embaixo da bucha quando ela é a última da linha", () => {
+    // 1|2 + 2|3 enchem a linha; a bucha 3|3 ainda cabe no lugar da coluna e fica no canto.
+    const tiles: Tile[] = [
+      [1, 2],
+      [2, 3],
+      [3, 3],
+      [3, 4],
+      [4, 5],
+      [5, 6],
+    ];
+    const { cells } = layoutBoard(tiles, 6);
+    expect(flows(cells)).toEqual(["right", "right", "right", "down", "left", "left"]);
+    const [, , bucha, below] = cells;
+    expect(bucha.orientation).toBe("vertical");
+    // A peça seguinte fica embaixo da bucha, e não do lado.
+    expect(below.orientation).toBe("vertical");
+    expect(below.x).toBe(bucha.x);
+    expect(below.y).toBe(bucha.y + bucha.height);
   });
 
   it("sai de baixo da coluna em pé, com a peça deitada encaixada embaixo dela", () => {
-    const { cells } = layoutBoard(chain, 8);
+    const { cells } = layoutBoard(chain, 10);
     const [, lastUp] = cells.filter((cell) => cell.flow === "down");
     const back = cells.find((cell) => cell.flow === "left")!;
     expect(back.orientation).toBe("horizontal");
@@ -102,17 +123,25 @@ describe("layoutBoard", () => {
     }
   });
 
-  it("sempre põe pelo menos 2 peças em pé em cada dobra", () => {
-    const { cells } = layoutBoard(chain, 4);
-    let run = 0;
-    cells.forEach((cell, i) => {
-      if (cell.flow === "down") run += 1;
-      const turnEnded = cell.flow === "down" && cells[i + 1] && cells[i + 1].flow !== "down";
-      if (turnEnded) {
-        expect(run).toBeGreaterThanOrEqual(TURN_TILES);
-        run = 0;
-      }
-    });
+  it("sempre põe pelo menos 2 peças na curva e nunca fecha com bucha", () => {
+    for (const units of [4, 5, 6, 8, 10]) {
+      const { cells } = layoutBoard(chain, units);
+      let run = 0;
+      cells.forEach((cell, i) => {
+        if (cell.flow !== "down") return;
+        if (run === 0) {
+          // A bucha em pé no canto da linha, com a curva embaixo dela, conta como da curva.
+          const before = cells[i - 1];
+          run = before.double && before.orientation === "vertical" && before.x === cell.x ? 1 : 0;
+        }
+        run += 1;
+        if (cells[i + 1] && cells[i + 1].flow !== "down") {
+          expect(run, `${units} unidades, peça ${cell.index}`).toBeGreaterThanOrEqual(TURN_TILES);
+          expect(cell.double, `${units} unidades, peça ${cell.index}`).toBe(false);
+          run = 0;
+        }
+      });
+    }
   });
 
   it("não passa da largura pedida e começa no canto de cima à esquerda", () => {
