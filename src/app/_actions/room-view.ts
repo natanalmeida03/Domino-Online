@@ -10,7 +10,16 @@ export type SeatedPlayer = { userId: string; seat: number; name: string };
 /** O que a página `/mesa/[codigo]` mostra para quem está abrindo. */
 export type RoomView =
   | { kind: "waiting"; roomId: string; viewerId: string; room: WaitingRoomState }
-  | { kind: "playing"; roomId: string; viewerId: string; players: SeatedPlayer[] }
+  | {
+      kind: "playing";
+      roomId: string;
+      viewerId: string;
+      players: SeatedPlayer[];
+      /** Pontos para vencer a partida. */
+      targetScore: number;
+      /** Segundos por jogada, ou `null` no tempo livre. */
+      turnTime: number | null;
+    }
   | { kind: "closed" }
   | { kind: "not-found" }
   /** A mesa existe, mas o jogador não está sentado nela (ou não tem sessão). */
@@ -61,6 +70,8 @@ export async function loadRoomView(
       kind: "playing",
       roomId: room.id,
       viewerId,
+      targetScore: room.target_score,
+      turnTime: room.turn_time,
       players: players
         .map((player) => ({
           userId: player.user_id,
