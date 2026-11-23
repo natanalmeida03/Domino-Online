@@ -14,6 +14,114 @@ export type Database = {
   }
   public: {
     Tables: {
+      hands: {
+        Row: {
+          round_id: string
+          seat: number
+          tiles: Json
+          user_id: string
+        }
+        Insert: {
+          round_id: string
+          seat: number
+          tiles: Json
+          user_id: string
+        }
+        Update: {
+          round_id?: string
+          seat?: number
+          tiles?: Json
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hands_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "rounds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      matches: {
+        Row: {
+          created_at: string
+          finished_at: string | null
+          id: string
+          room_id: string
+          status: Database["public"]["Enums"]["match_status"]
+          team0_score: number
+          team1_score: number
+          winner_team: number | null
+        }
+        Insert: {
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          room_id: string
+          status?: Database["public"]["Enums"]["match_status"]
+          team0_score?: number
+          team1_score?: number
+          winner_team?: number | null
+        }
+        Update: {
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          room_id?: string
+          status?: Database["public"]["Enums"]["match_status"]
+          team0_score?: number
+          team1_score?: number
+          winner_team?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      moves: {
+        Row: {
+          created_at: string
+          id: number
+          round_id: string
+          seat: number
+          side: Database["public"]["Enums"]["board_side"] | null
+          tile: Json | null
+          type: Database["public"]["Enums"]["move_type"]
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          round_id: string
+          seat: number
+          side?: Database["public"]["Enums"]["board_side"] | null
+          tile?: Json | null
+          type: Database["public"]["Enums"]["move_type"]
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          round_id?: string
+          seat?: number
+          side?: Database["public"]["Enums"]["board_side"] | null
+          tile?: Json | null
+          type?: Database["public"]["Enums"]["move_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "moves_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "rounds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -35,6 +143,133 @@ export type Database = {
         }
         Relationships: []
       }
+      room_players: {
+        Row: {
+          is_ready: boolean
+          joined_at: string
+          left_at: string | null
+          room_id: string
+          seat: number
+          team: number
+          user_id: string
+        }
+        Insert: {
+          is_ready?: boolean
+          joined_at?: string
+          left_at?: string | null
+          room_id: string
+          seat: number
+          team?: number
+          user_id: string
+        }
+        Update: {
+          is_ready?: boolean
+          joined_at?: string
+          left_at?: string | null
+          room_id?: string
+          seat?: number
+          team?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "room_players_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rooms: {
+        Row: {
+          code: string
+          created_at: string
+          host_id: string
+          id: string
+          max_players: number
+          status: Database["public"]["Enums"]["room_status"]
+          target_score: number
+          visibility: Database["public"]["Enums"]["room_visibility"]
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          host_id: string
+          id?: string
+          max_players?: number
+          status?: Database["public"]["Enums"]["room_status"]
+          target_score?: number
+          visibility?: Database["public"]["Enums"]["room_visibility"]
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          host_id?: string
+          id?: string
+          max_players?: number
+          status?: Database["public"]["Enums"]["room_status"]
+          target_score?: number
+          visibility?: Database["public"]["Enums"]["room_visibility"]
+        }
+        Relationships: []
+      }
+      rounds: {
+        Row: {
+          board: Json
+          created_at: string
+          current_seat: number
+          end_reason: Database["public"]["Enums"]["round_end_reason"] | null
+          finished_at: string | null
+          id: string
+          match_id: string
+          number: number
+          points: number
+          starting_seat: number
+          status: Database["public"]["Enums"]["round_status"]
+          tile_counts: number[]
+          winner_team: number | null
+        }
+        Insert: {
+          board?: Json
+          created_at?: string
+          current_seat: number
+          end_reason?: Database["public"]["Enums"]["round_end_reason"] | null
+          finished_at?: string | null
+          id?: string
+          match_id: string
+          number: number
+          points?: number
+          starting_seat: number
+          status?: Database["public"]["Enums"]["round_status"]
+          tile_counts?: number[]
+          winner_team?: number | null
+        }
+        Update: {
+          board?: Json
+          created_at?: string
+          current_seat?: number
+          end_reason?: Database["public"]["Enums"]["round_end_reason"] | null
+          finished_at?: string | null
+          id?: string
+          match_id?: string
+          number?: number
+          points?: number
+          starting_seat?: number
+          status?: Database["public"]["Enums"]["round_status"]
+          tile_counts?: number[]
+          winner_team?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rounds_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -43,7 +278,13 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      board_side: "left" | "right"
+      match_status: "playing" | "finished"
+      move_type: "play" | "pass"
+      room_status: "waiting" | "playing" | "finished"
+      room_visibility: "public" | "private"
+      round_end_reason: "domino" | "blocked"
+      round_status: "playing" | "finished"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -170,6 +411,14 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      board_side: ["left", "right"],
+      match_status: ["playing", "finished"],
+      move_type: ["play", "pass"],
+      room_status: ["waiting", "playing", "finished"],
+      room_visibility: ["public", "private"],
+      round_end_reason: ["domino", "blocked"],
+      round_status: ["playing", "finished"],
+    },
   },
 } as const
