@@ -14,7 +14,7 @@ import { WaitingRoom } from "./waiting-room";
 
 export const DEMO_VIEWER_ID = "voce";
 
-/** Sala de exemplo do protótipo, usada até a ligação com o Supabase (#12). */
+/** Sala de exemplo, usada nos testes da tela. */
 export function createSampleRoom(code: string): WaitingRoomState {
   return {
     code,
@@ -31,8 +31,8 @@ export function createSampleRoom(code: string): WaitingRoomState {
 }
 
 /**
- * Sala de espera com dados de exemplo e estado local. A #12 troca isto pelo estado
- * vindo do Supabase/Realtime, mantendo o `WaitingRoom` como está.
+ * Sala de espera com dados de exemplo e estado local, usada nos testes da tela.
+ * A página de verdade usa o `LiveWaitingRoom`, ligado ao Supabase.
  */
 export function WaitingRoomDemo({ code }: { code: string }) {
   const router = useRouter();
@@ -71,7 +71,7 @@ export function WaitingRoomDemo({ code }: { code: string }) {
         }))
       }
       onStart={() => {
-        // O início da partida é ligado ao banco na #12.
+        // Na sala de exemplo não há partida para começar.
       }}
       onLeave={() => router.push("/")}
     />

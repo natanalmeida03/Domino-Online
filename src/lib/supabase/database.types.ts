@@ -187,9 +187,11 @@ export type Database = {
           created_at: string
           host_id: string
           id: string
+          last_activity_at: string
           max_players: number
           status: Database["public"]["Enums"]["room_status"]
           target_score: number
+          turn_time: number | null
           visibility: Database["public"]["Enums"]["room_visibility"]
         }
         Insert: {
@@ -197,9 +199,11 @@ export type Database = {
           created_at?: string
           host_id: string
           id?: string
+          last_activity_at?: string
           max_players?: number
           status?: Database["public"]["Enums"]["room_status"]
           target_score?: number
+          turn_time?: number | null
           visibility?: Database["public"]["Enums"]["room_visibility"]
         }
         Update: {
@@ -207,9 +211,11 @@ export type Database = {
           created_at?: string
           host_id?: string
           id?: string
+          last_activity_at?: string
           max_players?: number
           status?: Database["public"]["Enums"]["room_status"]
           target_score?: number
+          turn_time?: number | null
           visibility?: Database["public"]["Enums"]["room_visibility"]
         }
         Relationships: []
@@ -275,6 +281,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      close_stale_waiting_rooms: { Args: never; Returns: number }
       join_room: {
         Args: { p_code: string; p_user_id: string }
         Returns: {
@@ -282,6 +289,10 @@ export type Database = {
           seat: number
           status: string
         }[]
+      }
+      leave_room: {
+        Args: { p_room_id: string; p_user_id: string }
+        Returns: string
       }
     }
     Enums: {

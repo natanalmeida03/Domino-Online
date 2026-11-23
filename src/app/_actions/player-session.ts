@@ -4,14 +4,19 @@ import { createClient } from "@/lib/supabase/server";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
+/** Id do usuário da sessão atual (ou `null` sem sessão). */
+export async function sessionUserId(): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  return data?.claims.sub ?? null;
+}
+
 /**
  * Usuário da sessão atual, desde que já tenha o perfil com o nome salvo.
  * Uso exclusivo das Server Functions (lê os cookies da requisição).
  */
 export async function currentPlayerId(admin: AdminClient): Promise<string | null> {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims.sub;
+  const userId = await sessionUserId();
   if (!userId) return null;
 
   const { data: profile, error } = await admin
