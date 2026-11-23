@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { startGuestSession } from "@/app/_actions/guest-session";
 import { PLAYER_NAME_MAX_LENGTH, validatePlayerName } from "@/lib/player-name";
 
 export const PLAYER_NAME_STORAGE_KEY = "domino:player-name";
@@ -28,15 +29,26 @@ export function HomeForm() {
   const errorId = useId();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   function go(action: HomeAction) {
+    if (isPending) return;
+
     const result = validatePlayerName(name);
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    savePlayerName(result.name);
-    router.push(ROUTES[action]);
+
+    startTransition(async () => {
+      const session = await startGuestSession(result.name);
+      if (!session.ok) {
+        setError(session.error);
+        return;
+      }
+      savePlayerName(session.name);
+      router.push(ROUTES[action]);
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -45,7 +57,7 @@ export function HomeForm() {
   }
 
   const secondaryClass =
-    "rounded-md py-1 text-center text-[15px] font-semibold text-cream transition-colors hover:text-mustard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mustard";
+    "rounded-md py-1 text-center text-[15px] font-semibold text-cream transition-colors hover:text-mustard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mustard disabled:cursor-wait disabled:opacity-60";
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex w-full max-w-[340px] flex-col">
@@ -76,15 +88,18 @@ export function HomeForm() {
 
       <button
         type="submit"
-        className="mt-4 h-16 w-full rounded-[9px] bg-mustard text-[19px] font-bold text-ink shadow-[0_5px_0_0_rgb(10_26_15/0.3)] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_0_rgb(10_26_15/0.3)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cream"
+        disabled={isPending}
+        aria-busy={isPending || undefined}
+        className="mt-4 h-16 w-full rounded-[9px] bg-mustard text-[19px] font-bold text-ink shadow-[0_5px_0_0_rgb(10_26_15/0.3)] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_0_rgb(10_26_15/0.3)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cream disabled:cursor-wait disabled:opacity-80"
       >
-        Jogar online
+        {isPending ? "Entrando..." : "Jogar online"}
       </button>
 
       <div className="mt-[30px] flex items-center justify-center gap-4 sm:-mx-[35px] sm:gap-7">
         <button
           type="button"
           onClick={() => go("create")}
+          disabled={isPending}
           className={`${secondaryClass} flex-1 sm:w-40 sm:flex-none`}
         >
           Criar mesa
@@ -93,6 +108,7 @@ export function HomeForm() {
         <button
           type="button"
           onClick={() => go("join")}
+          disabled={isPending}
           className={`${secondaryClass} flex-1 sm:w-[190px] sm:flex-none`}
         >
           Entrar com código

@@ -22,6 +22,9 @@ o [CONTRIBUTING.md](CONTRIBUTING.md).
 | `src/lib/supabase/client.ts`| Cliente do Supabase para Client Components                       |
 | `src/lib/supabase/server.ts`| Cliente do Supabase para Server Components, Server Functions e Route Handlers |
 | `src/lib/supabase/proxy.ts` | Renovação da sessão usada pelo `src/proxy.ts`                    |
+| `src/lib/supabase/admin.ts` | Cliente administrativo (chave secreta, `server-only`)            |
+| `src/lib/supabase/database.types.ts` | Tipos do banco gerados por `npm run db:types`           |
+| `supabase/migrations/`      | Migrations versionadas do banco                                   |
 | `src/proxy.ts`              | Proxy do Next 16 (antigo `middleware.ts`)                        |
 | `*.test.ts(x)` em `src/`    | Testes do Vitest, ao lado do código testado                      |
 
@@ -35,6 +38,7 @@ o [CONTRIBUTING.md](CONTRIBUTING.md).
 | `npm run typecheck`  | Gera os tipos do Next e roda `tsc --noEmit` |
 | `npm test`           | Testes do Vitest (uma execução)   |
 | `npm run test:watch` | Testes em modo watch              |
+| `npm run db:types`   | Gera os tipos do banco a partir do projeto vinculado |
 
 ### Regras do Next.js e do Supabase
 
