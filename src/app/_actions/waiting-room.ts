@@ -1,0 +1,212 @@
+"use server";
+
+import { sessionUserId } from "@/app/_actions/player-session";
+import { loadRoomView, type RoomView } from "@/app/_actions/room-view";
+import { isValidRoomCode } from "@/lib/room/room-code";
+import { roomColumnsFromRules } from "@/lib/room/room-snapshot";
+import {
+  canChangeFormat,
+  canMovePlayer,
+  canRemovePlayer,
+  clampTargetScore,
+  getStartStatus,
+  movePlayerToTeam,
+  reseatPlayers,
+  type HouseRules,
+  type Team,
+} from "@/lib/room/waiting-room";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/** Resposta das ações da sala: o estado atualizado e, se a ação falhou, o motivo. */
+export type RoomActionResult = { view: RoomView; error?: string };
+
+type AdminClient = ReturnType<typeof createAdminClient>;
+type WaitingView = Extract<RoomView, { kind: "waiting" }>;
+
+const GENERIC_ERROR = "Não foi possível atualizar a mesa agora. Tente de novo.";
+
+/** Violação de unicidade no Postgres (aqui, lugar já ocupado). */
+const UNIQUE_VIOLATION = "23505";
+
+class RoomActionError extends Error {}
+
+async function currentView(admin: AdminClient, code: string): Promise<RoomView> {
+  if (!isValidRoomCode(code)) return { kind: "not-found" };
+  return loadRoomView(admin, code, await sessionUserId());
+}
+
+/**
+ * Roda uma ação na sala em espera em que o jogador está sentado e devolve o estado novo.
+ * Se o jogador não está mais na sala em espera, só devolve o estado atual.
+ */
+async function withWaitingRoom(
+  code: string,
+  action: (admin: AdminClient, view: WaitingView) => Promise<void>,
+): Promise<RoomActionResult> {
+  const admin = createAdminClient();
+  let error: string | undefined;
+
+  try {
+    const view = await currentView(admin, code);
+    if (view.kind !== "waiting") return { view };
+    await action(admin, view);
+  } catch (cause) {
+    if (cause instanceof RoomActionError) {
+      error = cause.message;
+    } else {
+      console.error("Falha na ação da sala de espera:", cause);
+      error = GENERIC_ERROR;
+    }
+  }
+
+  try {
+    return { view: await currentView(admin, code), error };
+  } catch (cause) {
+    console.error("Falha ao recarregar a sala de espera:", cause);
+    throw new Error(GENERIC_ERROR);
+  }
+}
+
+/** Estado atual da sala para quem está vendo (usado na carga da página e no Realtime). */
+export async function getRoomView(code: string): Promise<RoomView> {
+  if (!isValidRoomCode(code)) return { kind: "not-found" };
+  // Lê a sessão (cookies) antes de criar o cliente administrativo: na carga da página isso
+  // marca a renderização como dinâmica antes de o cliente usar o relógio.
+  const viewerId = await sessionUserId();
+  return loadRoomView(createAdminClient(), code, viewerId);
+}
+
+/** "Estou pronto" / "Não estou pronto". */
+export async function setReady(code: string, isReady: boolean): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId }) => {
+    const { error } = await admin
+      .from("room_players")
+      .update({ is_ready: isReady })
+      .eq("room_id", roomId)
+      .eq("user_id", viewerId)
+      .is("left_at", null);
+    if (error) throw error;
+  });
+}
+
+/** Leva um jogador para o primeiro lugar livre do outro time. */
+export async function movePlayer(
+  code: string,
+  userId: string,
+  team: Team,
+): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
+    if (!canMovePlayer(room, viewerId, userId)) {
+      throw new RoomActionError("Só o anfitrião pode trocar outro jogador de time.");
+    }
+
+    const moved = movePlayerToTeam(room.players, userId, team, room.rules.format);
+    const target = moved.find((player) => player.userId === userId);
+    if (moved === room.players || !target) {
+      throw new RoomActionError("Não há lugar livre nesse time.");
+    }
+
+    const { error } = await admin
+      .from("room_players")
+      .update({ seat: target.seat })
+      .eq("room_id", roomId)
+      .eq("user_id", userId)
+      .is("left_at", null);
+    if (error?.code === UNIQUE_VIOLATION) {
+      throw new RoomActionError("Esse lugar acabou de ser ocupado. Tente de novo.");
+    }
+    if (error) throw error;
+  });
+}
+
+/** O anfitrião tira um jogador da mesa. */
+export async function removePlayer(code: string, userId: string): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
+    if (!canRemovePlayer(room, viewerId, userId)) {
+      throw new RoomActionError("Só o anfitrião pode remover jogadores.");
+    }
+    const { error } = await admin.rpc("leave_room", { p_room_id: roomId, p_user_id: userId });
+    if (error) throw error;
+  });
+}
+
+/** O anfitrião muda as regras da casa (formato, pontos e tempo por jogada). */
+export async function updateRules(code: string, rules: HouseRules): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
+    if (viewerId !== room.hostId) {
+      throw new RoomActionError("Só o anfitrião pode mudar as regras.");
+    }
+
+    const next: HouseRules = {
+      format: rules.format === "solo" ? "solo" : "pairs",
+      targetScore: clampTargetScore(rules.targetScore),
+      turnTime: rules.turnTime === 60 ? 60 : rules.turnTime === null ? null : 30,
+    };
+
+    const formatChanged = next.format !== room.rules.format;
+    if (formatChanged && !canChangeFormat(room.players, next.format)) {
+      throw new RoomActionError("Os jogadores sentados não cabem nesse formato.");
+    }
+
+    // Ao trocar o formato, cada jogador vai para um lugar do novo formato no mesmo time.
+    // O lugar de destino está sempre livre (cada time cabe no formato), então dá para mover
+    // um de cada vez sem esbarrar no índice de lugar único.
+    if (formatChanged) {
+      for (const player of reseatPlayers(room.players, next.format)) {
+        const before = room.players.find((p) => p.userId === player.userId);
+        if (before?.seat === player.seat) continue;
+        const { error } = await admin
+          .from("room_players")
+          .update({ seat: player.seat })
+          .eq("room_id", roomId)
+          .eq("user_id", player.userId)
+          .is("left_at", null);
+        if (error) throw error;
+      }
+    }
+
+    const { error } = await admin
+      .from("rooms")
+      .update({ ...roomColumnsFromRules(next), last_activity_at: new Date().toISOString() })
+      .eq("id", roomId)
+      .eq("status", "waiting");
+    if (error) throw error;
+  });
+}
+
+/** O anfitrião começa a partida: só com a mesa completa e todos prontos. */
+export async function startMatch(code: string): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
+    if (viewerId !== room.hostId) {
+      throw new RoomActionError("Só o anfitrião pode começar a partida.");
+    }
+    const status = getStartStatus(room, viewerId);
+    if (!status.canStart) throw new RoomActionError(`Ainda não dá para começar: ${status.reason}.`);
+
+    const { error } = await admin
+      .from("rooms")
+      .update({ status: "playing" })
+      .eq("id", roomId)
+      .eq("status", "waiting");
+    if (error) throw error;
+  });
+}
+
+/** O jogador sai da mesa. Se era o anfitrião, o posto passa adiante; mesa vazia é fechada. */
+export async function leaveRoom(code: string): Promise<{ ok: boolean }> {
+  try {
+    const admin = createAdminClient();
+    const view = await currentView(admin, code);
+    if (view.kind !== "waiting") return { ok: true };
+
+    const { error } = await admin.rpc("leave_room", {
+      p_room_id: view.roomId,
+      p_user_id: view.viewerId,
+    });
+    if (error) throw error;
+    return { ok: true };
+  } catch (error) {
+    console.error("Falha ao sair da mesa:", error);
+    return { ok: false };
+  }
+}

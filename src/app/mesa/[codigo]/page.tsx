@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { getRoomView } from "@/app/_actions/waiting-room";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { TableFrame } from "@/app/mesa/_components/table-frame";
 import { isValidRoomCode, normalizeRoomCode } from "@/lib/room/room-code";
 import { JoinGate } from "./_components/join-gate";
-import { WaitingRoomDemo } from "./_components/waiting-room-demo";
-import { loadRoomAccess } from "./_lib/load-room-access";
+import { LiveWaitingRoom } from "./_components/live-waiting-room";
 
 export const metadata: Metadata = {
   title: "Sala de espera · Dominó Online",
@@ -23,19 +23,18 @@ async function Room({ params }: { params: PageProps<"/mesa/[codigo]">["params"] 
 
   // A mesa depende da sessão e do banco: tudo daqui em diante roda só na requisição.
   await connection();
-  const access = await loadRoomAccess(code);
-  switch (access.kind) {
+  const view = await getRoomView(code);
+  switch (view.kind) {
     case "not-found":
       return <RoomMessage title="Mesa não encontrada." />;
     case "closed":
       return <RoomMessage title="Esta mesa foi encerrada." />;
+    case "playing":
+      return <RoomMessage role="status" title="A partida já começou." />;
     case "outsider":
       return <JoinGate code={code} />;
-    case "member":
-      if (access.status === "playing") {
-        return <RoomMessage role="status" title="A partida já começou." />;
-      }
-      return <WaitingRoomDemo code={code} />;
+    case "waiting":
+      return <LiveWaitingRoom key={view.viewerId} code={code} initialView={view} />;
   }
 }
 
