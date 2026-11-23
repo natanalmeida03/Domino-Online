@@ -17,7 +17,8 @@ import {
   type Team,
   type WaitingRoomState,
 } from "@/lib/room/waiting-room";
-import { AppearanceDialog, DEFAULT_APPEARANCE, type Appearance } from "./appearance-dialog";
+import { useAppearance } from "@/app/_components/use-appearance";
+import { AppearanceDialog } from "./appearance-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { HouseRules } from "./house-rules";
 import { InviteCard } from "./invite-card";
@@ -70,7 +71,8 @@ export function WaitingRoom({
   const status = getStartStatus(room, viewerId);
 
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
+  // Salva no navegador: a partida usa a mesma escolha.
+  const [appearance, setAppearance] = useAppearance();
   const [pendingRemoval, setPendingRemoval] = useState<RoomPlayer | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const cards = useRef(new Map<string, HTMLLIElement>());

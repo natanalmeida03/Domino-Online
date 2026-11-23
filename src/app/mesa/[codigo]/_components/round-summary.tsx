@@ -39,7 +39,7 @@ export function RoundSummary({ round, players, viewerId, viewerTeam, titleId }: 
       </header>
 
       {round.finalHands ? (
-        <ul aria-label="Peças que sobraram" className="divide-y divide-cream/10 rounded-lg border border-cream/15 bg-field/60">
+        <ul aria-label="Peças que sobraram" className="divide-y divide-cream/10 rounded-lg border border-cream/15 bg-table-panel-strong">
           {round.finalHands.map((tiles, index) => {
             const seat = index as Seat;
             return (

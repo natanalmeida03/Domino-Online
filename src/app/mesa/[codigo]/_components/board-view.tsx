@@ -5,6 +5,7 @@ import { DominoTile } from "@/app/_components/domino-tile";
 import { getEnds, type Board, type Side } from "@/lib/game";
 import { layoutBoard, type BoardCell, type BoardFlow } from "@/lib/match/board-layout";
 import { tileName } from "@/lib/match/match-view";
+import type { TileStyle } from "@/lib/appearance/appearance";
 
 type BoardViewProps = {
   board: Board;
@@ -15,6 +16,8 @@ type BoardViewProps = {
   dragging: boolean;
   /** Peça solta na mesa: numa ponta, ou em qualquer lugar (`null`). */
   onDropTile: (side: Side | null) => void;
+  /** Estilo das pedras escolhido na aparência. */
+  tileStyle?: TileStyle;
 };
 
 /** Largura usada antes da primeira medida (e nos testes, sem `ResizeObserver`). */
@@ -53,7 +56,14 @@ function allowDrop(event: DragEvent) {
  * Peças jogadas, em sequência, com os carroções atravessados e a fileira dobrando ao chegar
  * na borda. Quando a peça escolhida cabe nas duas pontas, as pontas viram botões.
  */
-export function BoardView({ board, targets, onPickSide, dragging, onDropTile }: BoardViewProps) {
+export function BoardView({
+  board,
+  targets,
+  onPickSide,
+  dragging,
+  onDropTile,
+  tileStyle = "classic",
+}: BoardViewProps) {
   const [ref, width] = useWidth();
   const unit = unitFor(width);
   // Uma unidade de folga: a bucha atravessada na coluna da dobra passa meia unidade da borda.
@@ -120,10 +130,10 @@ export function BoardView({ board, targets, onPickSide, dragging, onDropTile }: 
       }`}
     >
       {board.tiles.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 text-center text-[14px] text-sage">
+        <div className="flex flex-col items-center gap-2 text-center text-[14px] text-table-muted">
           <div
             aria-hidden
-            className="rounded-[6px] border-2 border-dashed border-cream/25"
+            className="rounded-[6px] border-2 border-dashed border-table-text/25"
             style={{ width: unit * 2, height: unit }}
           />
           <p>
@@ -152,6 +162,7 @@ export function BoardView({ board, targets, onPickSide, dragging, onDropTile }: 
                 tile={cell.tile}
                 orientation={cell.orientation}
                 size={unit}
+                variant={tileStyle}
                 label={tileName(board.tiles[cell.index])}
               />
               {cellTargets(cell)}

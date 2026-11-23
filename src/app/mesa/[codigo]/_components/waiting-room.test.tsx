@@ -52,6 +52,7 @@ function fullRoom(isReady: boolean): WaitingRoomState {
 describe("WaitingRoom", () => {
   beforeEach(() => {
     push.mockReset();
+    window.localStorage.clear();
   });
 
   afterEach(() => {
@@ -279,6 +280,42 @@ describe("WaitingRoom", () => {
     expect(within(reopened).getByRole("radio", { name: /Escura/ })).toBeChecked();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("mostra as 4 pedras e as 4 mesas e guarda a escolha no navegador", () => {
+    const { unmount } = render(<WaitingRoomDemo code="7K4P2" />);
+    fireEvent.click(screen.getByRole("button", { name: "Aparência da mesa" }));
+    const dialog = screen.getByRole("dialog", { name: "Do seu jeito" });
+    const tiles = within(within(dialog).getByRole("group", { name: "Estilo das peças" })).getAllByRole("radio");
+    const tables = within(within(dialog).getByRole("group", { name: "Estilo da mesa" })).getAllByRole("radio");
+    expect(tiles.map((radio) => radio.closest("label")?.textContent)).toEqual([
+      "ClássicaAtual",
+      "Escura",
+      "Madeira",
+      "Azul",
+    ]);
+    expect(tables.map((radio) => radio.closest("label")?.textContent)).toEqual([
+      "VerdeAtual",
+      "Azul",
+      "Madeira",
+      "Branca",
+    ]);
+
+    fireEvent.click(tiles[3]);
+    fireEvent.click(tables[3]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Concluir" }));
+    expect(JSON.parse(window.localStorage.getItem("domino:aparencia") ?? "null")).toEqual({
+      tiles: "blue",
+      table: "white",
+    });
+    unmount();
+
+    // Ao voltar para a mesa, a escolha continua lá.
+    render(<WaitingRoomDemo code="7K4P2" />);
+    fireEvent.click(screen.getByRole("button", { name: "Aparência da mesa" }));
+    const reopened = screen.getByRole("dialog", { name: "Do seu jeito" });
+    expect(within(reopened).getByRole("radio", { name: /^Azul/, checked: true })).toBeInTheDocument();
+    expect(within(reopened).getByRole("radio", { name: /Branca/ })).toBeChecked();
   });
 
   it("sai da mesa", () => {

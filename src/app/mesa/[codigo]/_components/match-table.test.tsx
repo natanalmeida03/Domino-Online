@@ -64,6 +64,23 @@ function renderTable(overrides: Partial<Parameters<typeof MatchTable>[0]> = {}) 
 }
 
 describe("MatchTable", () => {
+  it("desenha a mão e a mesa no estilo de pedra escolhido", () => {
+    renderTable({
+      tileStyle: "wood",
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6]], openingTile: null } } },
+    });
+    const faces = document.querySelectorAll("[data-variant]");
+    expect(faces).toHaveLength(4);
+    for (const face of faces) expect(face).toHaveAttribute("data-variant", "wood");
+  });
+
+  it("abre a aparência pelo botão da mesa", () => {
+    const onOpenAppearance = vi.fn();
+    renderTable({ onOpenAppearance });
+    fireEvent.click(screen.getByRole("button", { name: "Aparência" }));
+    expect(onOpenAppearance).toHaveBeenCalled();
+  });
+
   it("anuncia de quem é a vez e a saída com o 6|6", () => {
     renderTable();
 

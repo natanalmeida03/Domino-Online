@@ -11,10 +11,13 @@ import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { teamOf, turnSecondsLeft, type Seat, type Side, type Tile } from "@/lib/game";
 import { loadPlayerRound, type PlayerRound } from "@/lib/match/player-round";
 import { createClient } from "@/lib/supabase/client";
+import { useAppearance } from "@/app/_components/use-appearance";
+import { AppearanceDialog } from "./appearance-dialog";
 import { MatchResult } from "./match-result";
 import { MatchTable } from "./match-table";
 import { Modal } from "./modal";
 import { RoundSummary } from "./round-summary";
+import { TableSurface } from "./table-surface";
 
 type PlayingView = Extract<RoomView, { kind: "playing" }>;
 
@@ -39,6 +42,8 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   /** Resumo de rodada que o jogador já fechou (ou que já tinha passado quando ele abriu). */
   const [dismissedSummary, setDismissedSummary] = useState<string | null>(null);
   const [waitingRematch, setWaitingRematch] = useState(false);
+  const [appearance, setAppearance] = useAppearance();
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const loading = useRef(false);
   const reloadAgain = useRef(false);
   const firstLoad = useRef(true);
@@ -151,17 +156,32 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   }
   if (!data || !round || !match) {
     return (
-      <p role="status" className="relative m-auto text-sm text-sage">
-        Distribuindo as peças...
-      </p>
+      <TableSurface table={appearance.table}>
+        <p role="status" className="relative m-auto text-sm text-table-muted">
+          Distribuindo as peças...
+        </p>
+      </TableSurface>
     );
   }
+
+  const appearanceDialog = (
+    <AppearanceDialog
+      open={appearanceOpen}
+      current={appearance}
+      onClose={() => setAppearanceOpen(false)}
+      onApply={(next) => {
+        setAppearance(next);
+        setAppearanceOpen(false);
+      }}
+    />
+  );
 
   const viewerSeat = players.find((p) => p.userId === viewerId)?.seat ?? 0;
   const viewerTeam = teamOf(viewerSeat as Seat);
 
   if (match.status === "finished") {
     return (
+      <TableSurface table={appearance.table}>
       <MatchResult
         data={data}
         players={players}
@@ -193,6 +213,7 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
           });
         }}
       />
+      </TableSurface>
     );
   }
 
@@ -201,8 +222,10 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const showSummary = summary !== null && summary.id !== dismissedSummary;
 
   return (
-    <>
+    <TableSurface table={appearance.table}>
       <MatchTable
+        tileStyle={appearance.tiles}
+        onOpenAppearance={() => setAppearanceOpen(true)}
         data={data}
         players={players}
         viewerId={viewerId}
@@ -240,6 +263,7 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
           </div>
         </Modal>
       ) : null}
-    </>
+      {appearanceDialog}
+    </TableSurface>
   );
 }

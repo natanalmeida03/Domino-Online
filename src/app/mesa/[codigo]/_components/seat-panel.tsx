@@ -34,12 +34,13 @@ export function SeatPanel({
 
   return (
     <section
+      // O texto do painel fica claro em qualquer mesa: o fundo é sempre escuro.
       aria-label={`${name}, ${teamLabel}: ${countLabel}${isTurn ? ", na vez" : ""}${passed ? ", passou" : ""}`}
       data-turn={isTurn || undefined}
-      className={`relative flex min-w-0 flex-col gap-1.5 rounded-xl border px-2.5 py-2 transition sm:px-3 ${
+      className={`relative flex min-w-0 flex-col gap-1.5 rounded-xl border px-2.5 py-2 text-cream transition sm:px-3 ${
         isTurn
           ? "border-mustard bg-ink/80 shadow-[0_0_0_3px_rgb(226_182_100/0.25)]"
-          : "border-cream/15 bg-ink/45"
+          : "border-cream/15 bg-table-panel"
       } ${className}`}
     >
       <div aria-hidden className="flex min-w-0 items-center gap-2">

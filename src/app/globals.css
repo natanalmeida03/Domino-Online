@@ -44,6 +44,54 @@
   --color-parchment: #e4d8b9;
   --color-parchment-dark: #e6dabc;
   --color-parchment-line: #cbbf9f;
+
+  /*
+   * Mesa da partida: cores do tampo e do que fica direto sobre ele. Os valores daqui são os
+   * da mesa verde; os outros estilos trocam as variáveis em [data-table] (abaixo).
+   */
+  --color-table: #173b30;
+  --color-table-light: #315e4a;
+  --color-table-line: rgb(214 199 155 / 0.22);
+  --color-table-text: #f2e6c8;
+  --color-table-muted: #bcc8b0;
+  --color-table-accent: #e2b664;
+  --color-table-panel: rgb(39 57 42 / 0.45);
+  --color-table-panel-strong: rgb(25 60 48 / 0.6);
+  --color-table-card: transparent;
+}
+
+[data-table="blue"] {
+  --color-table: #172b3a;
+  --color-table-light: #335a75;
+  --color-table-line: rgb(190 212 228 / 0.22);
+  --color-table-text: #eef2f1;
+  --color-table-muted: #b7c8d3;
+  --color-table-panel: rgb(13 26 37 / 0.5);
+  --color-table-panel-strong: rgb(13 26 37 / 0.6);
+}
+
+[data-table="wood"] {
+  --color-table: #4f3420;
+  --color-table-light: #7a5432;
+  --color-table-line: rgb(240 220 180 / 0.22);
+  --color-table-text: #f8eedb;
+  --color-table-muted: #ead9b8;
+  --color-table-accent: #f3c86f;
+  --color-table-panel: rgb(36 23 14 / 0.55);
+  --color-table-panel-strong: rgb(36 23 14 / 0.6);
+}
+
+/* Mesa de plástico branca: o texto sobre o tampo fica escuro e os painéis, mais fechados. */
+[data-table="white"] {
+  --color-table: #dfe2dc;
+  --color-table-light: #fafaf7;
+  --color-table-line: rgb(40 52 43 / 0.14);
+  --color-table-text: #1f2b24;
+  --color-table-muted: #4c5a51;
+  --color-table-accent: #8a5a0e;
+  --color-table-panel: rgb(39 57 42 / 0.88);
+  --color-table-panel-strong: rgb(39 57 42 / 0.88);
+  --color-table-card: rgb(39 57 42 / 0.92);
 }
 
 body {
@@ -97,6 +145,42 @@ body {
       var(--color-felt) 100%
     );
     box-shadow: inset 0 4px 24px 0 rgb(0 0 0 / 0.3);
+  }
+
+  /*
+   * Tampo da mesa da partida, no estilo escolhido: claro no centro, escurecendo para as
+   * bordas. A madeira ganha veios e a branca, o brilho liso do plástico.
+   */
+  .table-surface {
+    background-color: var(--color-table);
+    background-image: radial-gradient(
+      ellipse 50% 50% at 50% 50%,
+      var(--color-table-light) 0%,
+      var(--color-table) 100%
+    );
+    box-shadow: inset 0 4px 24px 0 rgb(0 0 0 / 0.3);
+  }
+
+  [data-table="wood"] .table-surface {
+    background-image:
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0 9px,
+        rgb(40 25 14 / 0.18) 9px 10px,
+        transparent 10px 17px,
+        rgb(214 168 110 / 0.1) 17px 18px,
+        transparent 18px 26px
+      ),
+      radial-gradient(ellipse 50% 50% at 50% 50%, var(--color-table-light) 0%, var(--color-table) 100%);
+  }
+
+  [data-table="white"] .table-surface {
+    background-image:
+      linear-gradient(160deg, rgb(255 255 255 / 0.7) 0%, transparent 35%),
+      radial-gradient(ellipse 60% 55% at 50% 45%, var(--color-table-light) 0%, var(--color-table) 100%);
+    box-shadow:
+      inset 0 0 0 3px rgb(255 255 255 / 0.65),
+      inset 0 6px 18px 0 rgb(0 0 0 / 0.12);
   }
 
   .font-wonk {
