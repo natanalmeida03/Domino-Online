@@ -2,25 +2,57 @@
 
 import { useId, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { createRoom } from "@/app/_actions/create-room";
 import { startGuestSession } from "@/app/_actions/guest-session";
+import { joinRoom } from "@/app/_actions/join-room";
 import { PLAYER_NAME_MAX_LENGTH, validatePlayerName } from "@/lib/player-name";
 import { savePlayerName } from "@/lib/player-name-storage";
+import { isValidRoomCode, parseRoomCodeInput, ROOM_CODE_LENGTH } from "@/lib/room/room-code";
 
 const ROUTES = {
-  play: "/jogar",
   create: "/mesa/nova",
   join: "/mesa/entrar",
 } as const;
 
 type HomeAction = keyof typeof ROUTES;
 
+const INVALID_CODE = `O código tem ${ROOM_CODE_LENGTH} letras e números. Confira o convite.`;
+const GENERIC_ERROR = "Não foi possível entrar agora. Tente de novo em instantes.";
+
+/** Deixa o campo em maiúsculas e, se colarem o link inteiro, fica só com o código. */
+function formatCodeInput(raw: string): string {
+  return raw.includes("/") ? parseRoomCodeInput(raw) : raw.toUpperCase();
+}
+
+/**
+ * Formulário da tela inicial.
+ *
+ * Enquanto o "Jogar online" (fila pública) não existe, o botão principal usa o campo de
+ * código: preenchido, entra na mesa; vazio, cria uma mesa nova. Assim dá para jogar sem
+ * passar pelas telas de criar ou entrar.
+ */
 export function HomeForm() {
   const router = useRouter();
   const inputId = useId();
   const errorId = useId();
+  const codeInputId = useId();
+  const codeErrorId = useId();
   const [name, setName] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  /** Abre a sessão anônima e guarda o nome; devolve o nome ou `null` se falhar. */
+  async function openSession(validName: string): Promise<string | null> {
+    const session = await startGuestSession(validName);
+    if (!session.ok) {
+      setError(session.error);
+      return null;
+    }
+    savePlayerName(session.name);
+    return session.name;
+  }
 
   function go(action: HomeAction) {
     if (isPending) return;
@@ -32,19 +64,42 @@ export function HomeForm() {
     }
 
     startTransition(async () => {
-      const session = await startGuestSession(result.name);
-      if (!session.ok) {
-        setError(session.error);
+      if (!(await openSession(result.name))) return;
+      router.push(ROUTES[action]);
+    });
+  }
+
+  function play() {
+    if (isPending) return;
+
+    const result = validatePlayerName(name);
+    const roomCode = parseRoomCodeInput(code);
+    const hasCode = code.trim() !== "";
+    const codeOk = !hasCode || isValidRoomCode(roomCode);
+
+    if (!result.ok) setError(result.error);
+    if (!codeOk) setCodeError(INVALID_CODE);
+    if (!result.ok || !codeOk) return;
+
+    startTransition(async () => {
+      const savedName = await openSession(result.name);
+      if (!savedName) return;
+
+      const room = hasCode ? await joinRoom(roomCode, savedName) : await createRoom(savedName);
+      if (room.ok) {
+        router.push(`/mesa/${room.code}`);
         return;
       }
-      savePlayerName(session.name);
-      router.push(ROUTES[action]);
+
+      const message = room.reason === "no-session" ? GENERIC_ERROR : room.error;
+      if (hasCode) setCodeError(message);
+      else setError(message);
     });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    go("play");
+    play();
   }
 
   const secondaryClass =
@@ -74,6 +129,32 @@ export function HomeForm() {
       {error && (
         <p id={errorId} role="alert" className="mt-2 text-[13px] font-medium text-danger">
           {error}
+        </p>
+      )}
+
+      <label htmlFor={codeInputId} className="mt-4 text-[13px] font-medium text-cream">
+        Código da mesa <span className="font-normal text-sage">(opcional)</span>
+      </label>
+      <input
+        id={codeInputId}
+        name="roomCode"
+        type="text"
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        placeholder="Vazio cria uma mesa nova"
+        value={code}
+        onChange={(event) => {
+          setCode(formatCodeInput(event.target.value));
+          if (codeError) setCodeError(null);
+        }}
+        aria-invalid={codeError ? true : undefined}
+        aria-describedby={codeError ? codeErrorId : undefined}
+        className="mt-2.5 h-[50px] w-full rounded-lg border border-field-border bg-field px-[15px] text-[15px] font-bold tracking-[0.2em] text-cream uppercase placeholder:font-normal placeholder:tracking-normal placeholder:text-sage placeholder:normal-case transition-colors focus-visible:border-mustard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mustard aria-invalid:border-danger"
+      />
+      {codeError && (
+        <p id={codeErrorId} role="alert" className="mt-2 text-[13px] font-medium text-danger">
+          {codeError}
         </p>
       )}
 
