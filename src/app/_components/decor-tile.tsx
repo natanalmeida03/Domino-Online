@@ -26,6 +26,11 @@ export function DecorTile({
   className = "",
   style,
 }: DecorTileProps) {
+  // O next/image compara os atributos width/height com o tamanho renderizado (sempre
+  // inteiro). Com valor fracionário só em um dos lados, ele acusa que a proporção mudou.
+  const svgWidth = Math.round(imageWidth);
+  const svgHeight = Math.round(imageHeight);
+
   return (
     <div
       aria-hidden
@@ -36,11 +41,11 @@ export function DecorTile({
         <Image
           src={src}
           alt=""
-          width={imageWidth}
-          height={imageHeight}
+          width={svgWidth}
+          height={svgHeight}
           unoptimized
           className="absolute top-0 -left-1 block max-w-none"
-          style={{ width: imageWidth, height: imageHeight }}
+          style={{ width: svgWidth, height: svgHeight }}
         />
       </div>
     </div>
