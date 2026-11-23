@@ -19,7 +19,11 @@ Jogo de dominó multiplayer online feito em JavaScript.
 
 ## Tecnologias
 
-- JavaScript
+- [Next.js 16](https://nextjs.org/) (App Router) + React 19
+- TypeScript
+- Tailwind CSS 4
+- [Supabase](https://supabase.com/) (Auth, Postgres e Realtime)
+- Vitest + Testing Library
 - Node.js 24+
 
 ## Como rodar
@@ -32,9 +36,33 @@ cd Domino-Online
 # Instalar dependências
 npm install
 
-# Rodar em desenvolvimento
+# Configurar variáveis de ambiente
+cp .env.example .env.local
+# Preencha NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+
+# Rodar em desenvolvimento (http://localhost:3000)
 npm run dev
 ```
+
+### Supabase
+
+1. Crie um projeto em [supabase.com/dashboard](https://supabase.com/dashboard).
+2. Em **Project Settings → API Keys**, copie a URL do projeto e a chave **publishable**.
+3. Cole os valores no `.env.local`.
+
+O app abre mesmo sem o `.env.local`, mas os recursos do Supabase ficam desativados.
+
+### Scripts
+
+| Comando              | O que faz                          |
+| -------------------- | ---------------------------------- |
+| `npm run dev`        | Servidor de desenvolvimento        |
+| `npm run build`      | Build de produção                  |
+| `npm start`          | Servidor de produção (após build)  |
+| `npm run lint`       | ESLint                             |
+| `npm run typecheck`  | Checagem de tipos                  |
+| `npm test`           | Testes                             |
+| `npm run test:watch` | Testes em modo watch               |
 
 ## Fluxo de trabalho
 

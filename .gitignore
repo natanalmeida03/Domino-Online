@@ -37,3 +37,9 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Next.js / TypeScript
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+*.pem

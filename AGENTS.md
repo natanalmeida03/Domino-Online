@@ -6,11 +6,48 @@ o [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Projeto
 
-- **Dominó Online**: jogo de dominó multiplayer online em JavaScript.
+- **Dominó Online**: jogo de dominó multiplayer online.
+- Stack: **Next.js 16** (App Router, `src/`), **React 19**, **TypeScript**, **Tailwind CSS 4**,
+  **Supabase** (Auth, Postgres e Realtime, só na nuvem) e **Vitest** para testes.
 - Runtime: **Node.js 24+**, gerenciador de pacotes **npm**.
 - Repositório: `natanalmeida03/Domino-Online` (privado), branch padrão `main`.
 - Idioma: documentação, comentários, mensagens de commit e PRs em **português**.
   Identificadores de código (variáveis, funções, arquivos) em **inglês**.
+
+### Estrutura
+
+| Caminho                     | Conteúdo                                                        |
+| --------------------------- | --------------------------------------------------------------- |
+| `src/app/`                  | Rotas, layouts e páginas (App Router)                            |
+| `src/lib/supabase/client.ts`| Cliente do Supabase para Client Components                       |
+| `src/lib/supabase/server.ts`| Cliente do Supabase para Server Components, Server Functions e Route Handlers |
+| `src/lib/supabase/proxy.ts` | Renovação da sessão usada pelo `src/proxy.ts`                    |
+| `src/proxy.ts`              | Proxy do Next 16 (antigo `middleware.ts`)                        |
+| `*.test.ts(x)` em `src/`    | Testes do Vitest, ao lado do código testado                      |
+
+### Scripts
+
+| Comando              | O que faz                         |
+| -------------------- | --------------------------------- |
+| `npm run dev`        | Servidor de desenvolvimento       |
+| `npm run build`      | Build de produção                 |
+| `npm run lint`       | ESLint                            |
+| `npm run typecheck`  | Gera os tipos do Next e roda `tsc --noEmit` |
+| `npm test`           | Testes do Vitest (uma execução)   |
+| `npm run test:watch` | Testes em modo watch              |
+
+### Regras do Next.js e do Supabase
+
+- Esta versão do Next.js tem mudanças incompatíveis com versões antigas. Antes de usar uma API,
+  consulte `node_modules/next/dist/docs/`. Exemplos: o middleware agora é `src/proxy.ts`, e
+  `cookies()`/`headers()` são assíncronos. `cacheComponents` está ativo no `next.config.ts`.
+- Use sempre os clientes de `src/lib/supabase/`. Não crie clientes do Supabase direto nos componentes.
+- No servidor, crie um cliente novo a cada requisição. Para checar o usuário, use
+  `supabase.auth.getClaims()` (ou `getUser()`), nunca `getSession()`.
+- Apenas a chave **publishable** fica no front (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). A chave
+  secreta/`service_role` nunca vai para o cliente nem para variáveis `NEXT_PUBLIC_*`.
+- Toda tabela nova precisa de **Row Level Security** habilitada, com policies explícitas.
+- A lógica do jogo (peças, jogadas, pontuação) deve ser feita em funções puras e testadas com o Vitest.
 
 ## Regras de Git (obrigatórias)
 
@@ -77,12 +114,12 @@ Definido no [.editorconfig](.editorconfig) e no [.gitattributes](.gitattributes)
 
 Roda em todo PR e em todo push para a `main`:
 
-- **`build`**: `npm ci` → `npm run lint` → `npm test` → `npm run build`
+- **`build`**: `npm ci` → `npm run lint` → `npm run typecheck` → `npm test` → `npm run build`
   (cada script só roda se existir no `package.json`).
 - **`pr-title`**: valida o título do PR no padrão Conventional Commits.
 
-Antes de abrir ou atualizar um PR, rode localmente os mesmos scripts que existirem
-(`npm run lint`, `npm test`, `npm run build`) e corrija as falhas. Não desative nem
+Antes de abrir ou atualizar um PR, rode localmente `npm run lint`, `npm run typecheck`,
+`npm test` e `npm run build`, e corrija as falhas. Não desative nem
 enfraqueça checks para fazer o CI passar.
 
 ## Dependências
@@ -111,6 +148,16 @@ enfraqueça checks para fazer o CI passar.
 
 1. `git checkout main && git pull && git checkout -b tipo/descricao`
 2. Implemente com commits no padrão Conventional Commits.
-3. Rode lint, testes e build localmente.
+3. Rode lint, typecheck, testes e build localmente.
 4. `git push -u origin tipo/descricao` e abra o PR com título convencional e template preenchido.
 5. Aguarde o CI verde e a autorização do mantenedor para o squash merge.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

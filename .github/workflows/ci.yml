@@ -39,6 +39,10 @@ jobs:
         if: steps.pkg.outputs.exists == 'true'
         run: npm run lint --if-present
 
+      - name: Typecheck
+        if: steps.pkg.outputs.exists == 'true'
+        run: npm run typecheck --if-present
+
       - name: Testes
         if: steps.pkg.outputs.exists == 'true'
         run: npm test --if-present
