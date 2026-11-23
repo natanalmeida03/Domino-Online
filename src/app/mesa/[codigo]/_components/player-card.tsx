@@ -1,0 +1,232 @@
+"use client";
+
+import Image from "next/image";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type Ref,
+} from "react";
+import type { RoomPlayer, Team } from "@/lib/room/waiting-room";
+
+export type PlayerAction = {
+  label: string;
+  onSelect: () => void;
+  tone?: "default" | "danger";
+};
+
+type PlayerCardProps = {
+  player: RoomPlayer;
+  /** Nome exibido ("Você" para o próprio jogador). */
+  displayName: string;
+  isHost: boolean;
+  /** Pode arrastar o jogador para outro time. */
+  canMove: boolean;
+  /** id do texto com as instruções de arraste/teclado. */
+  moveHintId?: string;
+  /** Leva o jogador para um time pelo teclado (setas, Enter ou Espaço). */
+  onKeyboardMove?: (team: Team) => void;
+  /** Ações do menu do cartão (trocar de time, remover). */
+  actions?: readonly PlayerAction[];
+  onDragStart?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onDragMove?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onDragEnd?: (event: PointerEvent<HTMLButtonElement>) => void;
+  isDragging?: boolean;
+  style?: CSSProperties;
+  cardRef?: Ref<HTMLLIElement>;
+};
+
+const DOTS = Array.from({ length: 6 });
+
+function HandleDots() {
+  return (
+    <span aria-hidden className="grid grid-cols-2 gap-[3px]">
+      {DOTS.map((_, index) => (
+        <Image key={index} src="/room/handle-dot.svg" alt="" width={3} height={3} unoptimized />
+      ))}
+    </span>
+  );
+}
+
+function PlayerMenu({ playerName, actions }: { playerName: string; actions: readonly PlayerAction[] }) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+
+    function handlePointerDown(event: globalThis.PointerEvent) {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    buttonRef.current?.focus();
+  }
+
+  function handleMenuKeyDown(event: KeyboardEvent<HTMLUListElement>) {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(index + 1) % items.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(index - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === "Tab") {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div className="absolute top-1.5 right-1.5">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={`Ações para ${playerName}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((value) => !value)}
+        className="flex size-7 items-center justify-center rounded-md text-lg leading-none text-sage transition-colors hover:bg-field hover:text-cream focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mustard"
+      >
+        <span aria-hidden>⋯</span>
+      </button>
+      {open && (
+        <ul
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          aria-label={`Ações para ${playerName}`}
+          onKeyDown={handleMenuKeyDown}
+          className="absolute top-full right-0 z-30 mt-1 w-max min-w-[160px] rounded-lg border border-field-border-soft bg-field p-1 shadow-[0_8px_24px_rgb(0_0_0/0.35)]"
+        >
+          {actions.map((action) => (
+            <li key={action.label} role="none">
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  // Devolve o foco ao botão do menu antes da ação (ex.: abrir um modal).
+                  close();
+                  action.onSelect();
+                }}
+                className={`block w-full rounded-md px-3 py-2 text-left text-[13px] font-medium transition-colors hover:bg-felt-card focus-visible:bg-felt-card focus-visible:outline-none ${
+                  action.tone === "danger" ? "text-danger" : "text-cream"
+                }`}
+              >
+                {action.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Cartão do jogador na mesa: puxador, nome, papel, conexão e "Pronto". */
+export function PlayerCard({
+  player,
+  displayName,
+  isHost,
+  canMove,
+  moveHintId,
+  onKeyboardMove,
+  actions = [],
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+  isDragging = false,
+  style,
+  cardRef,
+}: PlayerCardProps) {
+  const status = player.isConnected ? "Conectado" : "Desconectado";
+  const meta = isHost ? `Anfitrião · ${status}` : status;
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!onKeyboardMove) return;
+    const other: Team = player.team === 0 ? 1 : 0;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      onKeyboardMove(0);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      onKeyboardMove(1);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onKeyboardMove(other);
+    }
+  }
+
+  return (
+    <li
+      ref={cardRef}
+      data-player={player.userId}
+      style={style}
+      className={`relative flex min-h-[74px] items-center gap-1.5 rounded-[7px] bg-felt-card py-2.5 pl-1.5 sm:gap-3 ${
+        actions.length > 0 ? "pr-8" : "pr-3"
+      } ${
+        isDragging
+          ? "z-20 shadow-[0_12px_28px_rgb(0_0_0/0.4)] ring-2 ring-mustard"
+          : "transition-shadow"
+      }`}
+    >
+      {canMove ? (
+        <button
+          type="button"
+          aria-label={`Mudar ${displayName} de time`}
+          aria-describedby={moveHintId}
+          onKeyDown={handleKeyDown}
+          onPointerDown={onDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+          className={`flex h-10 w-6 shrink-0 touch-none items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mustard ${
+            isDragging ? "cursor-grabbing" : "cursor-grab"
+          }`}
+        >
+          <HandleDots />
+        </button>
+      ) : (
+        <span className="flex h-10 w-6 shrink-0 items-center justify-center opacity-40">
+          <HandleDots />
+        </span>
+      )}
+
+      <div className="min-w-0 flex-1">
+        <p className="text-[17px] leading-tight font-semibold break-words text-cream">{displayName}</p>
+        <p className="mt-1 text-[11px] text-sage">
+          {meta}
+          {player.isReady && (
+            <span className="mt-1 ml-0 block w-fit rounded-full bg-mustard/20 px-2 py-px text-[10px] font-bold tracking-wide text-mustard uppercase sm:ml-2 sm:inline-block">
+              <span aria-hidden>✓ </span>Pronto
+            </span>
+          )}
+        </p>
+      </div>
+
+      {actions.length > 0 && <PlayerMenu playerName={displayName} actions={actions} />}
+    </li>
+  );
+}

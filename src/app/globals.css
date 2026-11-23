@@ -26,6 +26,24 @@
   --color-mustard: #e2b664;
   --color-ink: #27392a;
   --color-danger: #f3a48c;
+  --color-danger-strong: #9b3b25;
+
+  /* Sala de espera */
+  --color-felt-card: #2b5141;
+  --color-felt-rule: #5e7b64;
+  --color-field-border-soft: #71876d;
+  --color-slot-border: #8c9d7b;
+  --color-button-off: #486451;
+  --color-button-off-text: #d6dccb;
+
+  /* Modal de aparência */
+  --color-pine: #254535;
+  --color-moss: #60705c;
+  --color-paper: #f8efd9;
+  --color-brass: #bc8d3c;
+  --color-parchment: #e4d8b9;
+  --color-parchment-dark: #e6dabc;
+  --color-parchment-line: #cbbf9f;
 }
 
 body {

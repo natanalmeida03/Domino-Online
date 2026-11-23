@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import {
+  canChangeFormat,
+  canMovePlayer,
+  canRemovePlayer,
+  clampTargetScore,
+  DEFAULT_RULES,
+  describePlayerChanges,
+  getStartStatus,
+  hasFreeSeat,
+  inviteUrl,
+  movePlayerToTeam,
+  playersOfTeam,
+  removePlayer,
+  reseatPlayers,
+  setPlayerReady,
+  type RoomPlayer,
+  type WaitingRoomState,
+} from "./waiting-room";
+
+function player(userId: string, team: 0 | 1, seat: number, extra: Partial<RoomPlayer> = {}): RoomPlayer {
+  return { userId, name: userId, team, seat, isReady: false, isConnected: true, ...extra };
+}
+
+const host = player("host", 0, 0);
+const rafa = player("rafa", 0, 2);
+const marina = player("marina", 1, 1);
+
+function room(players: RoomPlayer[], rules = DEFAULT_RULES): WaitingRoomState {
+  return { code: "7K4P2", name: "Mesa", hostId: "host", visibility: "private", rules, players };
+}
+
+describe("times e cadeiras", () => {
+  it("lista os jogadores do time em ordem de cadeira", () => {
+    expect(playersOfTeam([rafa, marina, host], 0)).toEqual([host, rafa]);
+  });
+
+  it("sabe se o time ainda tem vaga", () => {
+    expect(hasFreeSeat([host, rafa, marina], 0, "pairs")).toBe(false);
+    expect(hasFreeSeat([host, rafa, marina], 1, "pairs")).toBe(true);
+    expect(hasFreeSeat([marina], 1, "solo")).toBe(false);
+  });
+});
+
+describe("movePlayerToTeam", () => {
+  it("leva o jogador para a cadeira livre do outro time", () => {
+    const players = movePlayerToTeam([host, rafa, marina], "rafa", 1, "pairs");
+    expect(players.find((p) => p.userId === "rafa")).toMatchObject({ team: 1, seat: 3 });
+  });
+
+  it("não muda nada quando o time está cheio ou o jogador já está nele", () => {
+    const players = [host, rafa, marina];
+    expect(movePlayerToTeam(players, "marina", 0, "pairs")).toBe(players);
+    expect(movePlayerToTeam(players, "rafa", 0, "pairs")).toBe(players);
+    expect(movePlayerToTeam(players, "ninguem", 1, "pairs")).toBe(players);
+  });
+});
+
+describe("permissões", () => {
+  const state = room([host, rafa, marina]);
+
+  it("anfitrião move qualquer um; os demais só a si mesmos", () => {
+    expect(canMovePlayer(state, "host", "rafa")).toBe(true);
+    expect(canMovePlayer(state, "rafa", "rafa")).toBe(true);
+    expect(canMovePlayer(state, "rafa", "marina")).toBe(false);
+  });
+
+  it("só o anfitrião remove, e não remove a si mesmo", () => {
+    expect(canRemovePlayer(state, "host", "rafa")).toBe(true);
+    expect(canRemovePlayer(state, "host", "host")).toBe(false);
+    expect(canRemovePlayer(state, "rafa", "marina")).toBe(false);
+  });
+});
+
+describe("jogadores", () => {
+  it("remove e marca pronto", () => {
+    expect(removePlayer([host, rafa], "rafa")).toEqual([host]);
+    expect(setPlayerReady([host, rafa], "rafa", true)[1].isReady).toBe(true);
+  });
+});
+
+describe("regras", () => {
+  it("limita os pontos para vencer", () => {
+    expect(clampTargetScore(0)).toBe(1);
+    expect(clampTargetScore(99)).toBe(20);
+    expect(clampTargetScore(5.6)).toBe(6);
+    expect(clampTargetScore(Number.NaN)).toBe(4);
+  });
+
+  it("só troca para individual se cada time tiver no máximo 1 jogador", () => {
+    expect(canChangeFormat([host, rafa], "solo")).toBe(false);
+    expect(canChangeFormat([host, marina], "solo")).toBe(true);
+  });
+
+  it("recoloca os jogadores nas cadeiras do novo formato", () => {
+    const moved = { ...marina, seat: 3 };
+    expect(reseatPlayers([host, moved], "solo")).toEqual([
+      { ...host, seat: 0 },
+      { ...moved, seat: 1 },
+    ]);
+  });
+});
+
+describe("getStartStatus", () => {
+  it("pede mais jogadores enquanto a mesa não está completa", () => {
+    expect(getStartStatus(room([host, rafa, marina]), "host")).toMatchObject({
+      canStart: false,
+      headline: "Falta só mais uma cadeira.",
+      hint: "Compartilhe o convite para completar a mesa.",
+      reason: "Aguardando mais 1 jogador",
+    });
+    expect(getStartStatus(room([host, rafa]), "host")).toMatchObject({
+      headline: "Faltam 2 cadeiras.",
+      reason: "Aguardando mais 2 jogadores",
+    });
+  });
+
+  it("com a mesa completa, espera todos ficarem prontos", () => {
+    const full = [host, rafa, marina, player("joao", 1, 3, { isReady: true })];
+    expect(getStartStatus(room(full), "host")).toMatchObject({
+      canStart: false,
+      reason: "Aguardando 3 jogadores ficarem prontos",
+    });
+    const almost = full.map((p) => ({ ...p, isReady: p.userId !== "rafa" }));
+    expect(getStartStatus(room(almost), "host").reason).toBe("Aguardando 1 jogador ficar pronto");
+  });
+
+  it("libera o início quando todos estão prontos", () => {
+    const ready = [host, rafa, marina, player("joao", 1, 3)].map((p) => ({ ...p, isReady: true }));
+    expect(getStartStatus(room(ready), "host")).toMatchObject({ canStart: true, hint: "É só iniciar a partida." });
+    expect(getStartStatus(room(ready), "rafa").hint).toBe("Aguardando o anfitrião iniciar a partida.");
+  });
+
+  it("no individual, bastam 2 jogadores", () => {
+    const players = [host, marina].map((p) => ({ ...p, isReady: true }));
+    expect(getStartStatus(room(players, { ...DEFAULT_RULES, format: "solo" }), "host").canStart).toBe(true);
+  });
+});
+
+describe("describePlayerChanges", () => {
+  it("anuncia entradas, saídas, trocas de time e prontidão", () => {
+    const joao = player("joao", 1, 3);
+    const next = [
+      { ...host, isReady: true },
+      { ...marina, team: 0 as const, seat: 2 },
+      joao,
+    ];
+    expect(describePlayerChanges([host, rafa, marina], next, "host")).toEqual([
+      "Você está pronto.",
+      "marina foi para o time 1.",
+      "joao entrou na mesa, no time 2.",
+      "rafa saiu da mesa.",
+    ]);
+  });
+
+  it("não anuncia nada quando nada mudou", () => {
+    expect(describePlayerChanges([host], [host], "host")).toEqual([]);
+  });
+});
+
+describe("inviteUrl", () => {
+  it("monta o link da mesa", () => {
+    expect(inviteUrl("https://domino.app/", "7K4P2")).toBe("https://domino.app/mesa/7K4P2");
+  });
+});
