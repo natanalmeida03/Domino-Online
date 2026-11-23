@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/lib/game";
-import { layoutBoard, TURN_TILES, type BoardCell } from "./board-layout";
+import { ghostCell, layoutBoard, TURN_TILES, type BoardCell } from "./board-layout";
 
 const chain: Tile[] = [
   [1, 6],
@@ -154,5 +154,46 @@ describe("layoutBoard", () => {
   it("não quebra com mesa vazia nem com largura menor que uma peça", () => {
     expect(layoutBoard([], 10)).toEqual({ width: 0, height: 0, cells: [] });
     expect(layoutBoard([[1, 2]], 0).cells).toHaveLength(1);
+  });
+});
+
+describe("ghostCell", () => {
+  const tiles: Tile[] = [
+    [1, 6],
+    [6, 3],
+  ];
+
+  it("mostra o encaixe antes da primeira peça, com a peça virada para encostar", () => {
+    const { cells } = layoutBoard(tiles, 30);
+    const ghost = ghostCell(tiles, [1, 4], "left", 30)!;
+    expect(ghost).toMatchObject({ tile: [4, 1], index: -1, orientation: "horizontal", x: -2, y: 0, width: 2 });
+    expect(touching(ghost, cells[0])).toBe(true);
+    expect(cells.some((cell) => overlaps(cell, ghost))).toBe(false);
+  });
+
+  it("atravessa a bucha no encaixe", () => {
+    const ghost = ghostCell(tiles, [1, 1], "left", 30)!;
+    expect(ghost).toMatchObject({ double: true, orientation: "vertical", x: -1, width: 1, height: 2 });
+  });
+
+  it("mostra o encaixe depois da última peça, onde ela ficaria", () => {
+    const { cells } = layoutBoard(tiles, 30);
+    const ghost = ghostCell(tiles, [3, 2], "right", 30)!;
+    expect(ghost).toMatchObject({ tile: [3, 2], index: 2, x: 4, y: 0 });
+    expect(touching(ghost, cells[1])).toBe(true);
+  });
+
+  it("dobra o encaixe na borda, como a peça jogada", () => {
+    const { cells } = layoutBoard(chain.slice(0, 5), 10);
+    const ghost = ghostCell(chain.slice(0, 5), [5, 2], "right", 10)!;
+    expect(ghost.flow).toBe("down");
+    expect(ghost.orientation).toBe("vertical");
+    expect(touching(ghost, cells.at(-1)!)).toBe(true);
+    expect(cells.some((cell) => overlaps(cell, ghost))).toBe(false);
+  });
+
+  it("não mostra encaixe na mesa vazia nem onde a peça não cabe", () => {
+    expect(ghostCell([], [6, 6], "left", 30)).toBeNull();
+    expect(ghostCell(tiles, [2, 5], "right", 30)).toBeNull();
   });
 });

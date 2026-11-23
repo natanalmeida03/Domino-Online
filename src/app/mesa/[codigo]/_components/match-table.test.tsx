@@ -196,6 +196,24 @@ describe("MatchTable", () => {
     expect(onPlay).toHaveBeenCalledWith([6, 2], "left");
   });
 
+  it("mostra o encaixe tracejado onde a peça arrastada pode entrar e joga ao soltar nele", () => {
+    const { onPlay } = renderTable({
+      viewerId: "lu",
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[1, 5]] },
+    });
+    expect(document.querySelector("[data-end]")).toBeNull();
+
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(screen.getByRole("button", { name: "Peça 1 e 5" }), { dataTransfer });
+    // A peça só cabe na ponta do 5: um encaixe só, à direita.
+    const slots = document.querySelectorAll<HTMLButtonElement>("[data-end]");
+    expect([...slots].map((slot) => slot.dataset.end)).toEqual(["right"]);
+
+    fireEvent.drop(slots[0], { dataTransfer });
+    expect(onPlay).toHaveBeenCalledWith([1, 5], "right");
+    expect(document.querySelector("[data-end]")).toBeNull();
+  });
+
   it("avisa quem passou e mostra o registro das últimas jogadas", () => {
     renderTable({
       data: {
