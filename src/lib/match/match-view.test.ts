@@ -68,10 +68,10 @@ describe("seatsAround", () => {
 
 describe("describeMove", () => {
   it("descreve a jogada e o passe", () => {
-    expect(describeMove({ seat: 1, type: "play", tile: [6, 3], side: "left" }, "Rafa")).toBe(
+    expect(describeMove({ id: 1, seat: 1, type: "play", tile: [6, 3], side: "left" }, "Rafa")).toBe(
       "Rafa jogou 6 e 3",
     );
-    expect(describeMove({ seat: 3, type: "pass" }, "Bia")).toBe("Bia passou");
+    expect(describeMove({ id: 2, seat: 3, type: "pass" }, "Bia")).toBe("Bia passou");
   });
 });
 

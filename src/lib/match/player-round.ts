@@ -40,10 +40,13 @@ export type PublicMatch = {
   winnerTeam: Team | null;
 };
 
-/** Jogada ou passe recente, para o aviso de "Passou" e o registro das últimas jogadas. */
+/**
+ * Jogada ou passe recente, para o aviso de "Passou" e o registro das últimas jogadas.
+ * O `id` é o da linha em `moves` e identifica a jogada no registro.
+ */
 export type RecentMove =
-  | { seat: Seat; type: "play"; tile: Tile; side: Side }
-  | { seat: Seat; type: "pass" };
+  | { id: number; seat: Seat; type: "play"; tile: Tile; side: Side }
+  | { id: number; seat: Seat; type: "pass" };
 
 export type PlayerRound = {
   match: PublicMatch;
@@ -158,12 +161,12 @@ export function toPublicMatch(row: MatchRow): PublicMatch {
   };
 }
 
-type MoveRow = Pick<Database["public"]["Tables"]["moves"]["Row"], "seat" | "type" | "tile" | "side">;
+type MoveRow = Pick<Database["public"]["Tables"]["moves"]["Row"], "id" | "seat" | "type" | "tile" | "side">;
 
 export function toRecentMove(row: MoveRow): RecentMove {
   const seat = toSeat(row.seat);
-  if (row.type === "pass") return { seat, type: "pass" };
-  return { seat, type: "play", tile: parseTile(row.tile), side: row.side ?? "right" };
+  if (row.type === "pass") return { id: row.id, seat, type: "pass" };
+  return { id: row.id, seat, type: "play", tile: parseTile(row.tile), side: row.side ?? "right" };
 }
 
 /**
@@ -206,7 +209,7 @@ export async function loadPlayerRound(
 
   const { data: moves, error: movesError } = await supabase
     .from("moves")
-    .select("seat, type, tile, side")
+    .select("id, seat, type, tile, side")
     .eq("round_id", round.id)
     .order("id", { ascending: false })
     .limit(RECENT_MOVES);

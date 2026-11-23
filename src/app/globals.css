@@ -51,6 +51,23 @@ body {
   color: var(--color-cream);
 }
 
+@layer base {
+  /*
+   * O Tailwind 4 deixa os botões com o cursor padrão. Tudo o que é clicável mostra a
+   * mãozinha; o que está desabilitado não. Classes `cursor-*` nos componentes têm prioridade.
+   */
+  button:not(:disabled, [aria-disabled="true"]),
+  [role="button"]:not([aria-disabled="true"]),
+  label:has(> input:is([type="radio"], [type="checkbox"]):not(:disabled)) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  button[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
 @layer components {
   /* Moldura de madeira: veios horizontais (alternando escuro e claro) e verticais. */
   .wood-frame {

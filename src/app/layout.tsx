@@ -1,29 +1,20 @@
-import type { Metadata } from "next";
-import { Fraunces, Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { fontClasses } from "./fonts";
 import "./globals.css";
-
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-});
-
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
-  subsets: ["latin"],
-  axes: ["SOFT", "WONK", "opsz"],
-});
 
 export const metadata: Metadata = {
   title: "Dominó Online",
   description: "Cada um na sua tela. Todo mundo na mesma mesa.",
 };
 
+export const viewport: Viewport = {
+  // Cor da moldura de madeira, para a barra do navegador no celular acompanhar a mesa.
+  themeColor: "#231d13",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="pt-BR"
-      className={`${inter.variable} ${fraunces.variable} h-full antialiased`}
-    >
+    <html lang="pt-BR" className={`${fontClasses} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">{children}</body>
     </html>
   );

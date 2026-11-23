@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RULES, type RoomPlayer, type WaitingRoomState } from "@/lib/room/waiting-room";
 import { WaitingRoom, type WaitingRoomProps } from "./waiting-room";
-import { createSampleRoom, WaitingRoomDemo } from "./waiting-room-demo";
+import { createSampleRoom, WaitingRoomDemo } from "./waiting-room.fixture";
 
 const push = vi.fn();
 

@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { getRoomView } from "@/app/_actions/waiting-room";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
-import { TableFrame } from "@/app/mesa/_components/table-frame";
+import { TableFrame } from "@/app/_components/table-frame";
 import { isValidRoomCode, normalizeRoomCode } from "@/lib/room/room-code";
 import { JoinGate } from "./_components/join-gate";
 import { LiveMatch } from "./_components/live-match";
