@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { DominoTile } from "@/app/_components/domino-tile";
 import { getEnds, type Board, type Side } from "@/lib/game";
-import { layoutBoard, type BoardCell } from "@/lib/match/board-layout";
+import { layoutBoard, type BoardCell, type BoardFlow } from "@/lib/match/board-layout";
 import { tileName } from "@/lib/match/match-view";
 
 type BoardViewProps = {
@@ -41,6 +41,9 @@ export function unitFor(width: number): number {
   return Math.max(14, Math.min(26, Math.floor(width / 17)));
 }
 
+/** Metade da peça que fica livre na ponta direita, conforme o sentido da fileira ali. */
+const RIGHT_END_HALF = { right: "end", left: "start", down: "bottom" } as const satisfies Record<BoardFlow, string>;
+
 function allowDrop(event: DragEvent) {
   event.preventDefault();
   event.dataTransfer.dropEffect = "move";
@@ -53,15 +56,20 @@ function allowDrop(event: DragEvent) {
 export function BoardView({ board, targets, onPickSide, dragging, onDropTile }: BoardViewProps) {
   const [ref, width] = useWidth();
   const unit = unitFor(width);
-  const rows = layoutBoard(board.tiles, Math.floor(width / unit));
+  // Uma unidade de folga: a bucha atravessada na coluna da dobra passa meia unidade da borda.
+  const layout = layoutBoard(board.tiles, Math.floor(width / unit) - 1);
   const ends = getEnds(board);
   const last = board.tiles.length - 1;
-  const lastRowReversed = rows.at(-1)?.reversed ?? false;
 
-  function endButton(side: Side, half: "start" | "end" | "full") {
+  function endButton(side: Side, half: "start" | "end" | "bottom" | "full") {
     if (!ends || !targets.includes(side)) return null;
     const value = side === "left" ? ends[0] : ends[1];
-    const position = half === "full" ? "inset-0" : half === "start" ? "inset-y-0 left-0 w-1/2" : "inset-y-0 right-0 w-1/2";
+    const position = {
+      full: "inset-0",
+      start: "inset-y-0 left-0 w-1/2",
+      end: "inset-y-0 right-0 w-1/2",
+      bottom: "inset-x-0 bottom-0 h-1/2",
+    }[half];
     return (
       <button
         key={side}
@@ -95,7 +103,7 @@ export function BoardView({ board, targets, onPickSide, dragging, onDropTile }: 
     }
     // A ponta esquerda abre a primeira linha (sempre da esquerda para a direita).
     if (isLeftEnd) buttons.push(endButton("left", "start"));
-    if (isRightEnd) buttons.push(endButton("right", lastRowReversed ? "start" : "end"));
+    if (isRightEnd) buttons.push(endButton("right", RIGHT_END_HALF[cell.flow]));
     return buttons;
   }
 
@@ -130,29 +138,23 @@ export function BoardView({ board, targets, onPickSide, dragging, onDropTile }: 
           aria-label={`Mesa: ${board.tiles.length} ${board.tiles.length === 1 ? "peça" : "peças"}${
             ends ? `, pontas ${ends[0]} e ${ends[1]}` : ""
           }`}
-          className="mx-auto flex w-fit flex-col"
+          className="relative mx-auto"
+          style={{ width: layout.width * unit, height: layout.height * unit }}
         >
-          {rows.map((row, rowIndex) => (
+          {layout.cells.map((cell) => (
             <div
-              key={rowIndex}
-              role="none"
-              className={`flex items-center ${row.reversed ? "justify-end" : "justify-start"}`}
-              style={{ height: unit * 2 }}
+              key={cell.index}
+              role="listitem"
+              className="absolute drop-shadow-[0_2px_1px_rgb(0_0_0/0.35)]"
+              style={{ left: cell.x * unit, top: cell.y * unit }}
             >
-              {row.cells.map((cell) => {
-                const original = board.tiles[cell.index];
-                return (
-                  <div key={cell.index} role="listitem" className="relative drop-shadow-[0_2px_1px_rgb(0_0_0/0.35)]">
-                    <DominoTile
-                      tile={cell.tile}
-                      orientation={cell.double ? "vertical" : "horizontal"}
-                      size={unit}
-                      label={tileName(original)}
-                    />
-                    {cellTargets(cell)}
-                  </div>
-                );
-              })}
+              <DominoTile
+                tile={cell.tile}
+                orientation={cell.orientation}
+                size={unit}
+                label={tileName(board.tiles[cell.index])}
+              />
+              {cellTargets(cell)}
             </div>
           ))}
         </div>
