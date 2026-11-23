@@ -30,6 +30,15 @@ export function normalizeRoomCode(raw: string): string {
   return raw.replace(/[\s-]+/g, "").toUpperCase();
 }
 
+/**
+ * Extrai o código do que o jogador digitou ou colou: o próprio código (com ou sem
+ * espaços e hífens, em qualquer caixa) ou o link de convite inteiro (`.../mesa/K7P4XM`).
+ */
+export function parseRoomCodeInput(raw: string): string {
+  const fromLink = raw.match(/\/mesa\/([^/?#\s]+)/i);
+  return normalizeRoomCode(fromLink ? decodeURIComponent(fromLink[1]) : raw);
+}
+
 const ROOM_CODE_PATTERN = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
 
 /** Diz se o código (já normalizado) pode ser de uma mesa. */
