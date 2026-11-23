@@ -255,7 +255,7 @@ export function MatchTable({
                         : `cursor-not-allowed ${myTurn ? "opacity-45" : "opacity-80"}`
                     }`}
                   >
-                    <DominoTile tile={tile} size={52} className="h-[76px] w-[38px] sm:h-[104px] sm:w-[52px]" />
+                    <DominoTile tile={tile} size={52} className="h-[76px]! w-[38px]! sm:h-[104px]! sm:w-[52px]!" />
                   </button>
                 </li>
               );

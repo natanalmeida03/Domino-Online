@@ -1,9 +1,12 @@
+import Image from "next/image";
 import type { Tile } from "@/lib/game";
+
+type Orientation = "vertical" | "horizontal";
 
 type DominoTileProps = {
   /** Peça a desenhar: a primeira metade fica em cima (em pé) ou à esquerda (deitada). */
   tile?: Tile;
-  orientation?: "vertical" | "horizontal";
+  orientation?: Orientation;
   /** Lado menor da peça, em pixels. O maior é o dobro. */
   size: number;
   /** Peça virada para baixo (a mão dos outros jogadores). */
@@ -13,59 +16,34 @@ type DominoTileProps = {
   className?: string;
 };
 
-// Posições das pintas numa metade de 50 × 50 (pedra em pé, de 50 × 100).
-const L = 14;
-const C = 25;
-const R = 36;
-const T = 13;
-const B = 37;
+/** Pasta dos SVGs das 28 peças do estilo clássico, exportados do Figma (`menor-maior.svg`). */
+export const CLASSIC_TILES_PATH = "/tiles/classica";
 
-const PIPS: Readonly<Record<number, readonly (readonly [number, number])[]>> = {
-  0: [],
-  1: [[C, C]],
-  2: [
-    [L, T],
-    [R, B],
-  ],
-  3: [
-    [L, T],
-    [C, C],
-    [R, B],
-  ],
-  4: [
-    [L, T],
-    [R, T],
-    [L, B],
-    [R, B],
-  ],
-  5: [
-    [L, T],
-    [R, T],
-    [C, C],
-    [L, B],
-    [R, B],
-  ],
-  6: [
-    [L, T],
-    [L, C],
-    [L, B],
-    [R, T],
-    [R, C],
-    [R, B],
-  ],
-};
+/**
+ * SVG da peça e o giro para mostrá-la na orientação pedida. Os arquivos são em pé, com o
+ * número menor em cima; girar -90° leva a metade de cima para a esquerda.
+ */
+export function tileImage(tile: Tile, orientation: Orientation): { src: string; rotate: number } {
+  const [first, second] = tile;
+  const low = Math.min(first, second);
+  const high = Math.max(first, second);
+  const flipped = first > second;
+  const rotate = orientation === "horizontal" ? (flipped ? 90 : -90) : flipped ? 180 : 0;
+  return { src: `${CLASSIC_TILES_PATH}/${low}-${high}.svg`, rotate };
+}
 
-function Pips({ value, offsetY }: { value: number; offsetY: number }) {
+/** Verso da peça, para a mão dos outros jogadores. */
+function TileBack() {
   return (
-    <>
-      {(PIPS[value] ?? []).map(([x, y], index) => (
-        <circle key={index} cx={x} cy={y + offsetY} r={4.6} fill="var(--color-ink)" />
-      ))}
-    </>
+    <svg viewBox="0 0 64 128" className="block size-full" aria-hidden>
+      <rect x="1" y="1" width="62" height="126" rx="7" fill="var(--color-pine)" stroke="var(--color-brass)" strokeWidth="2" />
+      <rect x="8" y="8" width="48" height="112" rx="4" fill="none" stroke="var(--color-brass)" strokeOpacity="0.45" strokeWidth="2" />
+      <circle cx="32" cy="64" r="5" fill="var(--color-brass)" fillOpacity="0.8" />
+    </svg>
   );
 }
 
-/** Pedra de dominó em SVG, em pé ou deitada, com as pintas ou virada para baixo. */
+/** Pedra de dominó do estilo clássico, em pé ou deitada, com as pintas ou virada para baixo. */
 export function DominoTile({
   tile,
   orientation = "vertical",
@@ -77,39 +55,31 @@ export function DominoTile({
   const horizontal = orientation === "horizontal";
   const width = horizontal ? size * 2 : size;
   const height = horizontal ? size : size * 2;
-  // A pedra é desenhada em pé e girada 90° no sentido anti-horário quando deitada:
-  // a metade de cima vai para a esquerda.
-  const transform = horizontal ? "translate(0 50) rotate(-90)" : undefined;
+  const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true };
+  const face = !faceDown && tile ? tileImage(tile, orientation) : null;
 
   return (
-    <svg
-      viewBox={horizontal ? "0 0 100 50" : "0 0 50 100"}
-      width={width}
-      height={height}
-      className={`block flex-none ${className}`}
-      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+    <span
+      {...a11y}
+      data-tile={tile ? `${tile[0]}-${tile[1]}` : undefined}
+      className={`relative block flex-none ${className}`}
+      style={{ width, height }}
     >
-      <g transform={transform}>
-        {faceDown ? (
-          <>
-            <rect x="1" y="1" width="48" height="98" rx="7" fill="var(--color-pine)" stroke="var(--color-brass)" strokeWidth="2" />
-            <rect x="7" y="7" width="36" height="86" rx="4" fill="none" stroke="var(--color-brass)" strokeOpacity="0.45" strokeWidth="1.5" />
-            <circle cx="25" cy="50" r="4" fill="var(--color-brass)" fillOpacity="0.8" />
-          </>
+      {/* A peça é desenhada em pé e girada: deitada, ocupa metade da largura e o dobro da altura. */}
+      <span
+        className="absolute block"
+        style={
+          horizontal
+            ? { left: "25%", top: "-50%", width: "50%", height: "200%", rotate: `${face?.rotate ?? 90}deg` }
+            : { inset: 0, rotate: face?.rotate ? `${face.rotate}deg` : undefined }
+        }
+      >
+        {face ? (
+          <Image src={face.src} alt="" width={64} height={128} unoptimized loading="eager" className="block size-full" draggable={false} />
         ) : (
-          <>
-            <rect x="1" y="1" width="48" height="98" rx="7" fill="var(--color-paper)" stroke="var(--color-parchment-line)" strokeWidth="2" />
-            <line x1="8" y1="50" x2="42" y2="50" stroke="var(--color-parchment-line)" strokeWidth="2.5" strokeLinecap="round" />
-            {tile ? (
-              <>
-                <Pips value={tile[0]} offsetY={0} />
-                <Pips value={tile[1]} offsetY={50} />
-              </>
-            ) : null}
-            <circle cx="25" cy="50" r="2.4" fill="var(--color-brass)" />
-          </>
+          <TileBack />
         )}
-      </g>
-    </svg>
+      </span>
+    </span>
   );
 }
