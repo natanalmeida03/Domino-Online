@@ -44,7 +44,7 @@ describe("layoutBoard", () => {
   it("dobra na borda com 2 peças em pé e volta da direita para a esquerda", () => {
     // Linhas deitadas entre as colunas 1 e 7: 1|6, 6|6, 6|3 ocupam 5 unidades; 3|3 ainda cabe.
     const { cells } = layoutBoard(chain, 8);
-    expect(flows(cells)).toEqual(["right", "right", "right", "right", "down", "down", "left", "left", "left", "down"]);
+    expect(flows(cells)).toEqual(["right", "right", "right", "right", "down", "down", "left", "left", "left", "left"]);
 
     const turn = cells.filter((cell) => cell.flow === "down").slice(0, TURN_TILES);
     expect(turn.map((cell) => cell.orientation)).toEqual(["vertical", "vertical"]);
@@ -58,7 +58,34 @@ describe("layoutBoard", () => {
       [0, 2],
       [4, 0],
       [4, 4],
+      [1, 4],
     ]);
+  });
+
+  it("não deixa a bucha como a última peça em pé da curva", () => {
+    // 1|2 + 2|3 enchem a linha; 3|4 e 4|4 descem, e a bucha não pode fechar a curva.
+    const tiles: Tile[] = [
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 4],
+      [4, 5],
+      [5, 6],
+    ];
+    const { cells } = layoutBoard(tiles, 6);
+    expect(flows(cells)).toEqual(["right", "right", "down", "down", "down", "left"]);
+    const turn = cells.filter((cell) => cell.flow === "down");
+    expect(turn.at(-1)!.double).toBe(false);
+  });
+
+  it("sai de baixo da coluna em pé, com a peça deitada encaixada embaixo dela", () => {
+    const { cells } = layoutBoard(chain, 8);
+    const [, lastUp] = cells.filter((cell) => cell.flow === "down");
+    const back = cells.find((cell) => cell.flow === "left")!;
+    expect(back.orientation).toBe("horizontal");
+    expect(back.y).toBe(lastUp.y + lastUp.height);
+    // A metade que encosta fica bem embaixo da peça em pé.
+    expect(back.x + back.width).toBe(lastUp.x + lastUp.width);
   });
 
   it("encosta cada peça na anterior, sem sobrepor nenhuma", () => {

@@ -1,8 +1,8 @@
 /**
  * Como desenhar a fileira de peças da mesa: deitada, da esquerda para a direita, e, ao chegar
  * na borda, dobrando como uma cobra. Na dobra, 2 peças em pé descem encostadas na ponta da
- * última peça deitada, e a linha seguinte sai da metade de baixo da segunda, no sentido
- * contrário. Os carroções das linhas deitadas ficam atravessados.
+ * última peça deitada, e a linha seguinte sai de baixo da segunda, no sentido contrário,
+ * como na mesa de verdade. Os carroções das linhas deitadas ficam atravessados.
  *
  * Função pura, medida em "unidades": o lado menor da peça é 1 e o maior é 2.
  */
@@ -35,7 +35,7 @@ export type BoardLayout = {
   cells: BoardCell[];
 };
 
-/** Peças em pé em cada dobra da fileira. */
+/** Peças em pé em cada dobra da fileira (no mínimo; mais uma se a última for bucha). */
 export const TURN_TILES = 2;
 
 /** Largura mínima: uma peça deitada e uma coluna de dobra de cada lado. */
@@ -57,6 +57,7 @@ export function layoutBoard(tiles: readonly Tile[], unitsPerRow: number): BoardL
   let inRun = 0;
   let turnX = 0;
   let inTurn = 0;
+  let afterTurn = false;
 
   tiles.forEach((tile, index) => {
     const double = isDouble(tile);
@@ -75,15 +76,37 @@ export function layoutBoard(tiles: readonly Tile[], unitsPerRow: number): BoardL
       cells.push({ tile, index, double, orientation: "vertical", flow, x: turnX, y: cursor, width: 1, height: 2 });
       cursor += 2;
       inTurn += 1;
-      if (inTurn === TURN_TILES) {
-        // A linha seguinte sai da metade de baixo da última peça em pé, no sentido contrário.
-        middle = cursor - 0.5;
+      // A bucha nunca fecha a curva: se a última peça em pé for bucha, a coluna desce mais uma.
+      if (inTurn >= TURN_TILES && !double) {
+        // A linha seguinte sai de baixo da última peça em pé, no sentido contrário.
+        middle = cursor + 0.5;
         flow = lastRun === "right" ? "left" : "right";
         lastRun = flow;
-        cursor = flow === "left" ? turnX : turnX + 1;
         inRun = 0;
         inTurn = 0;
+        afterTurn = true;
       }
+      return;
+    }
+
+    if (afterTurn) {
+      // A primeira peça da volta fica embaixo da coluna: deitada, com a metade que encosta
+      // logo abaixo da peça em pé; o carroção, atravessado, fica centrado embaixo dela.
+      afterTurn = false;
+      const x = double ? turnX - 0.5 : flow === "left" ? turnX - 1 : turnX;
+      cells.push({
+        tile: flow === "left" ? ([tile[1], tile[0]] as Tile) : tile,
+        index,
+        double,
+        orientation: "horizontal",
+        flow,
+        x,
+        y: middle - 0.5,
+        width: 2,
+        height: 1,
+      });
+      cursor = flow === "left" ? x : x + 2;
+      inRun += 1;
       return;
     }
 
