@@ -1,9 +1,8 @@
 "use server";
 
-import { startGuestSession } from "@/app/_actions/guest-session";
+import { resolvePlayerId } from "@/app/_actions/player-session";
 import { generateRoomCode, ROOM_CODE_MAX_ATTEMPTS } from "@/lib/room/room-code";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 
 export type CreateRoomResult =
   | { ok: true; code: string }
@@ -16,22 +15,6 @@ const GENERIC_ERROR = "Não foi possível criar a mesa agora. Tente de novo em i
 const UNIQUE_VIOLATION = "23505";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
-
-/** Usuário da sessão atual, desde que já tenha o perfil com o nome salvo. */
-async function currentPlayerId(admin: AdminClient): Promise<string | null> {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims.sub;
-  if (!userId) return null;
-
-  const { data: profile, error } = await admin
-    .from("profiles")
-    .select("id")
-    .eq("id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  return profile ? userId : null;
-}
 
 /** Cria a mesa com um código livre, gerando outro quando o sorteado já existe. */
 async function insertRoom(admin: AdminClient, hostId: string) {
@@ -59,13 +42,8 @@ export async function createRoom(savedName?: string): Promise<CreateRoomResult> 
   try {
     const admin = createAdminClient();
 
-    let hostId = await currentPlayerId(admin);
-    if (!hostId) {
-      if (!savedName) return { ok: false, reason: "no-session" };
-      const session = await startGuestSession(savedName);
-      if (!session.ok) return { ok: false, reason: "no-session" };
-      hostId = session.userId;
-    }
+    const hostId = await resolvePlayerId(admin, savedName);
+    if (!hostId) return { ok: false, reason: "no-session" };
 
     const room = await insertRoom(admin, hostId);
 

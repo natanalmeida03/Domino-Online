@@ -3,11 +3,8 @@
 import { useId, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { startGuestSession } from "@/app/_actions/guest-session";
-import {
-  PLAYER_NAME_MAX_LENGTH,
-  PLAYER_NAME_STORAGE_KEY,
-  validatePlayerName,
-} from "@/lib/player-name";
+import { PLAYER_NAME_MAX_LENGTH, validatePlayerName } from "@/lib/player-name";
+import { savePlayerName } from "@/lib/player-name-storage";
 
 const ROUTES = {
   play: "/jogar",
@@ -16,14 +13,6 @@ const ROUTES = {
 } as const;
 
 type HomeAction = keyof typeof ROUTES;
-
-function savePlayerName(name: string) {
-  try {
-    window.localStorage.setItem(PLAYER_NAME_STORAGE_KEY, name);
-  } catch {
-    // Sem acesso ao storage (aba anônima, bloqueio etc.): segue sem salvar.
-  }
-}
 
 export function HomeForm() {
   const router = useRouter();

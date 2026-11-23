@@ -4,6 +4,7 @@ import {
   generateRoomCode,
   isValidRoomCode,
   normalizeRoomCode,
+  parseRoomCodeInput,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
 } from "./room-code";
@@ -65,4 +66,19 @@ describe("isValidRoomCode", () => {
       expect(isValidRoomCode(code)).toBe(false);
     },
   );
+});
+
+describe("parseRoomCodeInput", () => {
+  it("normaliza o código digitado", () => {
+    expect(parseRoomCodeInput(" k7p-4xm ")).toBe("K7P4XM");
+  });
+
+  it.each([
+    "https://domino.exemplo.com/mesa/K7P4XM",
+    "http://localhost:3000/mesa/k7p4xm?origem=zap#topo",
+    "domino.exemplo.com/mesa/K7P4XM/",
+    "Bora jogar? https://domino.exemplo.com/mesa/K7P4XM",
+  ])("extrai o código do link %j", (link) => {
+    expect(parseRoomCodeInput(link)).toBe("K7P4XM");
+  });
 });

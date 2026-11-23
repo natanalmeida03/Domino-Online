@@ -4,15 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createRoom } from "@/app/_actions/create-room";
-import { PLAYER_NAME_STORAGE_KEY } from "@/lib/player-name";
-
-function readSavedName(): string | undefined {
-  try {
-    return window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
+import { readSavedName } from "@/lib/player-name-storage";
 
 /**
  * Cria a mesa assim que a tela abre e leva o jogador para a sala de espera.

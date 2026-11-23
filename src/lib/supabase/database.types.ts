@@ -275,7 +275,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      join_room: {
+        Args: { p_code: string; p_user_id: string }
+        Returns: {
+          room_id: string
+          seat: number
+          status: string
+        }[]
+      }
     }
     Enums: {
       board_side: "left" | "right"
