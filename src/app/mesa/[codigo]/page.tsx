@@ -7,6 +7,7 @@ import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { TableFrame } from "@/app/mesa/_components/table-frame";
 import { isValidRoomCode, normalizeRoomCode } from "@/lib/room/room-code";
 import { JoinGate } from "./_components/join-gate";
+import { LiveMatch } from "./_components/live-match";
 import { LiveWaitingRoom } from "./_components/live-waiting-room";
 
 export const metadata: Metadata = {
@@ -30,7 +31,7 @@ async function Room({ params }: { params: PageProps<"/mesa/[codigo]">["params"] 
     case "closed":
       return <RoomMessage title="Esta mesa foi encerrada." />;
     case "playing":
-      return <RoomMessage role="status" title="A partida já começou." />;
+      return <LiveMatch key={view.viewerId} view={view} />;
     case "outsider":
       return <JoinGate code={code} />;
     case "waiting":

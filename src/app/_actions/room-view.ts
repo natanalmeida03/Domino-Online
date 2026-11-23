@@ -4,10 +4,13 @@ import type { WaitingRoomState } from "@/lib/room/waiting-room";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
+/** Jogador sentado na mesa em jogo: os nomes vêm daqui, porque o RLS só mostra o próprio perfil. */
+export type SeatedPlayer = { userId: string; seat: number; name: string };
+
 /** O que a página `/mesa/[codigo]` mostra para quem está abrindo. */
 export type RoomView =
   | { kind: "waiting"; roomId: string; viewerId: string; room: WaitingRoomState }
-  | { kind: "playing" }
+  | { kind: "playing"; roomId: string; viewerId: string; players: SeatedPlayer[] }
   | { kind: "closed" }
   | { kind: "not-found" }
   /** A mesa existe, mas o jogador não está sentado nela (ou não tem sessão). */
@@ -44,8 +47,6 @@ export async function loadRoomView(
   if (!viewerId || !players.some((player) => player.user_id === viewerId)) {
     return { kind: "outsider" };
   }
-  if (room.status === "playing") return { kind: "playing" };
-
   const ids = [...new Set([room.host_id, ...players.map((player) => player.user_id)])];
   const { data: profiles, error: profilesError } = await admin
     .from("profiles")
@@ -54,6 +55,22 @@ export async function loadRoomView(
   if (profilesError) throw profilesError;
 
   const names = new Map(profiles.map((profile) => [profile.id, profile.display_name]));
+
+  if (room.status === "playing") {
+    return {
+      kind: "playing",
+      roomId: room.id,
+      viewerId,
+      players: players
+        .map((player) => ({
+          userId: player.user_id,
+          seat: player.seat,
+          name: names.get(player.user_id) ?? "Jogador",
+        }))
+        .sort((a, b) => a.seat - b.seat),
+    };
+  }
+
   return {
     kind: "waiting",
     roomId: room.id,
