@@ -15,7 +15,9 @@ import {
   type HouseRules,
   type Team,
 } from "@/lib/room/waiting-room";
+import { createCryptoRng, dealRound } from "@/lib/game";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Json } from "@/lib/supabase/database.types";
 
 /** Resposta das ações da sala: o estado atualizado e, se a ação falhou, o motivo. */
 export type RoomActionResult = { view: RoomView; error?: string };
@@ -174,21 +176,45 @@ export async function updateRules(code: string, rules: HouseRules): Promise<Room
   });
 }
 
-/** O anfitrião começa a partida: só com a mesa completa e todos prontos. */
+/**
+ * O anfitrião começa a partida: só em duplas, com a mesa completa e todos prontos.
+ *
+ * As peças são embaralhadas aqui no servidor, com aleatoriedade criptográfica, e gravadas
+ * por `start_match()`, que trava a mesa e cria partida, rodada e mãos de uma vez. Se dois
+ * pedidos chegarem juntos, o segundo encontra a mesa já em jogo e não cria outra partida.
+ */
 export async function startMatch(code: string): Promise<RoomActionResult> {
   return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
     if (viewerId !== room.hostId) {
       throw new RoomActionError("Só o anfitrião pode começar a partida.");
     }
+    if (room.rules.format !== "pairs") {
+      throw new RoomActionError("A partida é sempre em duplas, com 4 jogadores.");
+    }
     const status = getStartStatus(room, viewerId);
     if (!status.canStart) throw new RoomActionError(`Ainda não dá para começar: ${status.reason}.`);
 
-    const { error } = await admin
-      .from("rooms")
-      .update({ status: "playing" })
-      .eq("id", roomId)
-      .eq("status", "waiting");
+    const round = dealRound(createCryptoRng());
+    const { data, error } = await admin.rpc("start_match", {
+      p_room_id: roomId,
+      p_user_id: viewerId,
+      p_hands: round.hands as unknown as Json,
+      p_starting_seat: round.startingSeat,
+    });
     if (error) throw error;
+
+    switch (data?.[0]?.status) {
+      case "started":
+      // Outro pedido começou a partida antes: a mesa recarregada já mostra o jogo.
+      case "not_waiting":
+        return;
+      case "not_host":
+        throw new RoomActionError("Só o anfitrião pode começar a partida.");
+      case "not_ready":
+        throw new RoomActionError("Ainda não dá para começar: a mesa mudou. Confira os jogadores.");
+      default:
+        throw new Error(`start_match devolveu ${JSON.stringify(data)}`);
+    }
   });
 }
 
