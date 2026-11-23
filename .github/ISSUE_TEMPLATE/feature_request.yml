@@ -1,0 +1,22 @@
+name: ✨ Sugerir funcionalidade
+description: Proponha uma ideia ou melhoria.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema ou motivação
+      description: Que problema esta funcionalidade resolve?
+    validations:
+      required: true
+  - type: textarea
+    id: solucao
+    attributes:
+      label: Solução proposta
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas
