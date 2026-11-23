@@ -1,0 +1,291 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_RULES, type RoomPlayer, type WaitingRoomState } from "@/lib/room/waiting-room";
+import { WaitingRoom, type WaitingRoomProps } from "./waiting-room";
+import { createSampleRoom, WaitingRoomDemo } from "./waiting-room-demo";
+
+const push = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+}));
+
+function team(number: 1 | 2) {
+  return screen.getByRole("region", { name: `Time ${number}` });
+}
+
+function playersIn(number: 1 | 2) {
+  return Array.from(team(number).querySelectorAll("[data-player]")).map((el) =>
+    el.getAttribute("data-player"),
+  );
+}
+
+function renderRoom(overrides: Partial<WaitingRoomProps> = {}) {
+  const props: WaitingRoomProps = {
+    room: createSampleRoom("7K4P2"),
+    viewerId: "voce",
+    onMovePlayer: vi.fn(),
+    onRemovePlayer: vi.fn(),
+    onToggleReady: vi.fn(),
+    onRulesChange: vi.fn(),
+    onStart: vi.fn(),
+    onLeave: vi.fn(),
+    ...overrides,
+  };
+  render(<WaitingRoom {...props} />);
+  return props;
+}
+
+function fullRoom(isReady: boolean): WaitingRoomState {
+  const room = createSampleRoom("7K4P2");
+  const joao: RoomPlayer = {
+    userId: "joao",
+    name: "João",
+    team: 1,
+    seat: 3,
+    isReady,
+    isConnected: true,
+  };
+  return { ...room, players: [...room.players, joao].map((p) => ({ ...p, isReady })) };
+}
+
+describe("WaitingRoom", () => {
+  beforeEach(() => {
+    push.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("mostra a mesa, o código, os times e a ocupação", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Mesa da turma" })).toBeInTheDocument();
+    expect(screen.getByText("7K4P2")).toBeInTheDocument();
+    expect(screen.getByText("3 de 4 jogadores")).toBeInTheDocument();
+    expect(within(team(1)).getByText("2 / 2")).toBeInTheDocument();
+    expect(within(team(2)).getByText("1 / 2")).toBeInTheDocument();
+    expect(within(team(2)).getByText("Lugar livre")).toBeInTheDocument();
+    expect(screen.getByText("Anfitrião · Conectado")).toBeInTheDocument();
+  });
+
+  it("copia o link do convite e confirma", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copiar convite" }));
+
+    expect(await screen.findByRole("button", { name: "Convite copiado!" })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/mesa/7K4P2`);
+    expect(screen.getByText("Link do convite copiado.")).toBeInTheDocument();
+  });
+
+  it("mostra o link quando não consegue copiar", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copiar convite" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `${window.location.origin}/mesa/7K4P2`,
+    );
+  });
+
+  it("troca o time pelo teclado e anuncia a mudança", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mudar Rafa de time" }), { key: "Enter" });
+
+    expect(playersIn(2)).toEqual(["marina", "rafa"]);
+    expect(within(team(1)).getByText("Lugar livre")).toBeInTheDocument();
+    expect(screen.getByText("Rafa foi para o time 2.")).toBeInTheDocument();
+  });
+
+  it("não move para um time cheio", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Mudar Marina de time" }), {
+      key: "ArrowLeft",
+    });
+
+    expect(playersIn(1)).toEqual(["voce", "rafa"]);
+    expect(playersIn(2)).toEqual(["marina"]);
+  });
+
+  it("troca o time pelo menu do jogador", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações para Rafa" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mover para o time 2" }));
+
+    expect(playersIn(2)).toEqual(["marina", "rafa"]);
+  });
+
+  it("troca o time arrastando pelo puxador", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+    const handle = screen.getByRole("button", { name: "Mudar Rafa de time" });
+    const freeSlot = within(team(2)).getByText("Lugar livre");
+    const elementsFromPoint = vi.fn(() => [freeSlot]);
+    Object.defineProperty(document, "elementsFromPoint", {
+      value: elementsFromPoint,
+      configurable: true,
+    });
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 300, clientY: 10 });
+    expect(team(2).className).toContain("ring-mustard");
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 300, clientY: 10 });
+
+    expect(playersIn(2)).toEqual(["marina", "rafa"]);
+  });
+
+  it("alterna o \"Estou pronto\" e mostra \"Pronto\" no cartão", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+    const myCard = team(1).querySelector('[data-player="voce"]') as HTMLElement;
+    expect(within(myCard).queryByText("Pronto")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Estou pronto" }));
+
+    expect(within(myCard).getByText("Pronto")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Não estou pronto" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("remove um jogador só depois da confirmação", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações para Rafa" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remover da mesa" }));
+    const dialog = screen.getByRole("dialog", { name: "Remover Rafa?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(playersIn(1)).toEqual(["voce", "rafa"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ações para Rafa" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remover da mesa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+
+    expect(playersIn(1)).toEqual(["voce"]);
+    expect(screen.getByText("2 de 4 jogadores")).toBeInTheDocument();
+  });
+
+  it("não oferece remover o próprio anfitrião", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+    fireEvent.click(screen.getByRole("button", { name: "Ações para Você" }));
+    expect(screen.getByRole("menuitem", { name: "Mover para o time 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Remover da mesa" })).not.toBeInTheDocument();
+  });
+
+  it("deixa o anfitrião alterar as regras", () => {
+    const props = renderRoom();
+
+    fireEvent.click(screen.getByRole("radio", { name: "60 s" }));
+    expect(props.onRulesChange).toHaveBeenLastCalledWith({ ...DEFAULT_RULES, turnTime: 60 });
+
+    const score = screen.getByLabelText("Pontos para vencer");
+    fireEvent.change(score, { target: { value: "50" } });
+    fireEvent.blur(score);
+    expect(props.onRulesChange).toHaveBeenLastCalledWith({ ...DEFAULT_RULES, targetScore: 20 });
+
+    expect(screen.queryByText("Só o anfitrião pode alterar as regras.")).not.toBeInTheDocument();
+  });
+
+  it("bloqueia o individual enquanto um time tem 2 jogadores", () => {
+    renderRoom();
+    expect(screen.getByRole("radio", { name: "Individual" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Em duplas" })).toBeChecked();
+  });
+
+  it("para quem não é anfitrião, regras ficam somente leitura e não há \"Iniciar partida\"", () => {
+    const props = renderRoom({ viewerId: "rafa" });
+
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(screen.getByLabelText("Pontos para vencer")).toHaveAttribute("readonly");
+    expect(screen.getByText("Só o anfitrião pode alterar as regras.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Iniciar partida" })).not.toBeInTheDocument();
+    // Só move a si mesmo e não remove ninguém.
+    expect(screen.queryByRole("button", { name: "Mudar Marina de time" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ações para Lu" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ações para Você" }));
+    expect(screen.queryByRole("menuitem", { name: "Remover da mesa" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "60 s" }));
+    expect(props.onRulesChange).not.toHaveBeenCalled();
+  });
+
+  it("desabilita \"Iniciar partida\" com o motivo até a mesa estar completa e pronta", () => {
+    renderRoom();
+    const start = screen.getByRole("button", { name: "Iniciar partida" });
+    expect(start).toBeDisabled();
+    expect(start).toHaveAccessibleDescription("Aguardando mais 1 jogador");
+    expect(screen.getByText("Falta só mais uma cadeira.")).toBeInTheDocument();
+  });
+
+  it("espera todos ficarem prontos e então libera o início", () => {
+    const { unmount } = render(
+      <WaitingRoom {...renderProps()} room={fullRoom(false)} />,
+    );
+    expect(screen.getByRole("button", { name: "Iniciar partida" })).toHaveAccessibleDescription(
+      "Aguardando 4 jogadores ficarem prontos",
+    );
+    unmount();
+
+    const props = renderProps();
+    render(<WaitingRoom {...props} room={fullRoom(true)} />);
+    const start = screen.getByRole("button", { name: "Iniciar partida" });
+    expect(start).toBeEnabled();
+    fireEvent.click(start);
+    expect(props.onStart).toHaveBeenCalled();
+  });
+
+  it("abre e fecha o modal de aparência, com Esc e foco preso", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+    const opener = screen.getByRole("button", { name: "Aparência da mesa" });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole("dialog", { name: "Do seu jeito" });
+    const close = within(dialog).getByRole("button", { name: "Fechar" });
+    const done = within(dialog).getByRole("button", { name: "Concluir" });
+    expect(close).toHaveFocus();
+
+    done.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(close).toHaveFocus();
+
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Escura/ }));
+    fireEvent.click(done);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+
+    fireEvent.click(opener);
+    const reopened = screen.getByRole("dialog", { name: "Do seu jeito" });
+    expect(within(reopened).getByRole("radio", { name: /Escura/ })).toBeChecked();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("sai da mesa", () => {
+    render(<WaitingRoomDemo code="7K4P2" />);
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Sair da mesa" }));
+    });
+    expect(push).toHaveBeenCalledWith("/");
+  });
+});
+
+function renderProps(): WaitingRoomProps {
+  return {
+    room: createSampleRoom("7K4P2"),
+    viewerId: "voce",
+    onMovePlayer: vi.fn(),
+    onRemovePlayer: vi.fn(),
+    onToggleReady: vi.fn(),
+    onRulesChange: vi.fn(),
+    onStart: vi.fn(),
+    onLeave: vi.fn(),
+  };
+}

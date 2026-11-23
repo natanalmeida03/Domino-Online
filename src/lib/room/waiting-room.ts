@@ -1,0 +1,237 @@
+/**
+ * Regras da sala de espera em funções puras: vagas por time, troca de time,
+ * remoção de jogador e o que falta para a partida começar.
+ */
+
+export type Team = 0 | 1;
+
+export type GameFormat = "pairs" | "solo";
+
+/** Tempo por jogada em segundos, ou `null` para tempo livre. */
+export type TurnTime = 30 | 60 | null;
+
+export type HouseRules = {
+  format: GameFormat;
+  targetScore: number;
+  turnTime: TurnTime;
+};
+
+export type RoomPlayer = {
+  userId: string;
+  name: string;
+  team: Team;
+  seat: number;
+  isReady: boolean;
+  isConnected: boolean;
+};
+
+export type WaitingRoomState = {
+  code: string;
+  name: string;
+  hostId: string;
+  visibility: "public" | "private";
+  rules: HouseRules;
+  players: RoomPlayer[];
+};
+
+export const TEAMS: readonly Team[] = [0, 1];
+
+export const TARGET_SCORE_MIN = 1;
+export const TARGET_SCORE_MAX = 20;
+export const DEFAULT_TARGET_SCORE = 4;
+
+export const DEFAULT_RULES: HouseRules = {
+  format: "pairs",
+  targetScore: DEFAULT_TARGET_SCORE,
+  turnTime: 30,
+};
+
+/** Quantidade de jogadores de cada formato. */
+export function maxPlayersFor(format: GameFormat): number {
+  return format === "pairs" ? 4 : 2;
+}
+
+/** Vagas de cada time: 2 em duplas, 1 no individual. */
+export function teamCapacity(format: GameFormat): number {
+  return maxPlayersFor(format) / 2;
+}
+
+/**
+ * Cadeiras de cada time. Em duplas, os parceiros sentam frente a frente
+ * (time 0: cadeiras 0 e 2; time 1: cadeiras 1 e 3). No individual, cadeira = time.
+ */
+export function teamSeats(team: Team, format: GameFormat): number[] {
+  return format === "pairs" ? [team, team + 2] : [team];
+}
+
+export function playersOfTeam(players: readonly RoomPlayer[], team: Team): RoomPlayer[] {
+  return players.filter((player) => player.team === team).sort((a, b) => a.seat - b.seat);
+}
+
+export function hasFreeSeat(
+  players: readonly RoomPlayer[],
+  team: Team,
+  format: GameFormat,
+): boolean {
+  return playersOfTeam(players, team).length < teamCapacity(format);
+}
+
+/** O anfitrião move qualquer jogador; os demais só movem a si mesmos. */
+export function canMovePlayer(room: WaitingRoomState, actorId: string, targetId: string): boolean {
+  return actorId === room.hostId || actorId === targetId;
+}
+
+/** O anfitrião remove qualquer jogador, menos ele mesmo. */
+export function canRemovePlayer(room: WaitingRoomState, actorId: string, targetId: string): boolean {
+  return actorId === room.hostId && targetId !== room.hostId;
+}
+
+/**
+ * Leva o jogador para a primeira cadeira livre do time. Devolve a mesma lista quando
+ * o jogador não existe, já está no time ou o time está cheio.
+ */
+export function movePlayerToTeam(
+  players: readonly RoomPlayer[],
+  userId: string,
+  team: Team,
+  format: GameFormat,
+): readonly RoomPlayer[] {
+  const player = players.find((p) => p.userId === userId);
+  if (!player || player.team === team) return players;
+
+  const taken = new Set(players.filter((p) => p.team === team).map((p) => p.seat));
+  const seat = teamSeats(team, format).find((s) => !taken.has(s));
+  if (seat === undefined) return players;
+
+  return players.map((p) => (p.userId === userId ? { ...p, team, seat } : p));
+}
+
+export function removePlayer(players: readonly RoomPlayer[], userId: string): RoomPlayer[] {
+  return players.filter((player) => player.userId !== userId);
+}
+
+export function setPlayerReady(
+  players: readonly RoomPlayer[],
+  userId: string,
+  isReady: boolean,
+): RoomPlayer[] {
+  return players.map((player) => (player.userId === userId ? { ...player, isReady } : player));
+}
+
+/** Limita os pontos para vencer à faixa permitida (inteiro). */
+export function clampTargetScore(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_TARGET_SCORE;
+  return Math.min(TARGET_SCORE_MAX, Math.max(TARGET_SCORE_MIN, Math.round(value)));
+}
+
+/** Só dá para trocar de formato se os jogadores sentados cabem no novo formato. */
+export function canChangeFormat(players: readonly RoomPlayer[], format: GameFormat): boolean {
+  return TEAMS.every((team) => playersOfTeam(players, team).length <= teamCapacity(format));
+}
+
+/** Recoloca os jogadores nas cadeiras do formato, mantendo o time de cada um. */
+export function reseatPlayers(players: readonly RoomPlayer[], format: GameFormat): RoomPlayer[] {
+  return TEAMS.flatMap((team) => {
+    const seats = teamSeats(team, format);
+    return playersOfTeam(players, team).map((player, index) => ({ ...player, seat: seats[index] }));
+  });
+}
+
+export type StartStatus = {
+  canStart: boolean;
+  /** Frase de destaque do rodapé. */
+  headline: string;
+  /** Frase de apoio do rodapé. */
+  hint: string;
+  /** Motivo exibido embaixo do botão "Iniciar partida". */
+  reason: string;
+};
+
+function plural(count: number, singular: string, pluralForm: string) {
+  return count === 1 ? singular : pluralForm;
+}
+
+/** O que falta para a partida começar: mesa completa e todos prontos. */
+export function getStartStatus(room: WaitingRoomState, viewerId: string): StartStatus {
+  const missing = maxPlayersFor(room.rules.format) - room.players.length;
+
+  if (missing > 0) {
+    return {
+      canStart: false,
+      headline:
+        missing === 1 ? "Falta só mais uma cadeira." : `Faltam ${missing} cadeiras.`,
+      hint: "Compartilhe o convite para completar a mesa.",
+      reason: `Aguardando mais ${missing} ${plural(missing, "jogador", "jogadores")}`,
+    };
+  }
+
+  const notReady = room.players.filter((player) => !player.isReady).length;
+  if (notReady > 0) {
+    return {
+      canStart: false,
+      headline: "Mesa completa!",
+      hint: "Quando todo mundo marcar que está pronto, a partida pode começar.",
+      reason:
+        notReady === 1
+          ? "Aguardando 1 jogador ficar pronto"
+          : `Aguardando ${notReady} jogadores ficarem prontos`,
+    };
+  }
+
+  const isHost = viewerId === room.hostId;
+  return {
+    canStart: true,
+    headline: "Tudo pronto!",
+    hint: isHost ? "É só iniciar a partida." : "Aguardando o anfitrião iniciar a partida.",
+    reason: isHost ? "Todos prontos" : "Aguardando o anfitrião",
+  };
+}
+
+function displayName(player: RoomPlayer, viewerId: string) {
+  return player.userId === viewerId ? "Você" : player.name;
+}
+
+/**
+ * Frases para anunciar (via `aria-live`) o que mudou entre duas versões da lista de
+ * jogadores: quem entrou, saiu, trocou de time ou mudou o "pronto".
+ */
+export function describePlayerChanges(
+  previous: readonly RoomPlayer[],
+  next: readonly RoomPlayer[],
+  viewerId: string,
+): string[] {
+  const before = new Map(previous.map((player) => [player.userId, player]));
+  const after = new Map(next.map((player) => [player.userId, player]));
+  const messages: string[] = [];
+
+  for (const player of next) {
+    const name = displayName(player, viewerId);
+    const old = before.get(player.userId);
+    if (!old) {
+      messages.push(`${name} entrou na mesa, no time ${player.team + 1}.`);
+      continue;
+    }
+    if (old.team !== player.team) {
+      messages.push(`${name} foi para o time ${player.team + 1}.`);
+    }
+    if (old.isReady !== player.isReady) {
+      messages.push(player.isReady ? `${name} está pronto.` : `${name} não está mais pronto.`);
+    }
+    if (old.isConnected !== player.isConnected) {
+      messages.push(player.isConnected ? `${name} reconectou.` : `${name} se desconectou.`);
+    }
+  }
+
+  for (const player of previous) {
+    if (!after.has(player.userId)) {
+      messages.push(`${displayName(player, viewerId)} saiu da mesa.`);
+    }
+  }
+
+  return messages;
+}
+
+/** Link de convite da mesa. */
+export function inviteUrl(origin: string, code: string): string {
+  return `${origin.replace(/\/+$/, "")}/mesa/${encodeURIComponent(code)}`;
+}
