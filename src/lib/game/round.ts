@@ -1,6 +1,7 @@
 import { canPlay, createBoard, placeTile, fits } from "./board";
+import { dealValid } from "./deal";
 import { DOUBLE_SIX, handPoints, nextSeat, sameTile, teamOf } from "./tiles";
-import type { Hand, Move, MoveResult, RoundOutcome, RoundState, Seat, Team } from "./types";
+import type { Hand, Move, MoveResult, Rng, RoundOutcome, RoundState, Seat, Team } from "./types";
 
 /**
  * Quem sai na rodada: quem venceu a anterior (bateu ou venceu o trancado) ou, na primeira
@@ -31,6 +32,15 @@ export function createRound(hands: readonly Hand[], previousWinner?: Seat | null
     currentSeat: startingSeat,
     lastPlay: null,
   };
+}
+
+/**
+ * Embaralha, distribui 7 peças para cada um (ninguém com mais de 5 buchas) e monta a rodada:
+ * na primeira (sem vencedor anterior) sai quem tem o 6|6, com ele; nas seguintes sai quem
+ * venceu a anterior, com qualquer peça.
+ */
+export function dealRound(rng: Rng, previousWinner?: Seat | null): RoundState {
+  return createRound(dealValid(rng), previousWinner);
 }
 
 /** Aplica a jogada e devolve o novo estado, sem alterar o anterior. */

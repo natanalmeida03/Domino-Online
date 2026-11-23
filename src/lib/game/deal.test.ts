@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MAX_DOUBLES_PER_HAND,
+  createCryptoRng,
   createSeededRng,
   deal,
   dealValid,
@@ -90,5 +91,30 @@ describe("dealValid", () => {
     const hands = dealValid(createSeededRng(7));
     const deck = createDeck();
     expect(deck.every((tile) => hands.flat().some((t) => sameTile(t, tile)))).toBe(true);
+  });
+});
+
+describe("createCryptoRng", () => {
+  it("gera números em [0, 1) a partir de crypto.getRandomValues", () => {
+    const rng = createCryptoRng();
+    const values = Array.from({ length: 1000 }, rng);
+    expect(values.every((value) => value >= 0 && value < 1)).toBe(true);
+    expect(new Set(values).size).toBeGreaterThan(990);
+  });
+
+  it("usa a fonte criptográfica", () => {
+    const spy = vi.spyOn(crypto, "getRandomValues");
+    createCryptoRng()();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("distribui as 28 peças sem repetição e sem mão com mais de 5 buchas", () => {
+    for (let i = 0; i < 200; i++) {
+      const hands = dealValid(createCryptoRng());
+      expect(hands.map((hand) => hand.length)).toEqual([7, 7, 7, 7]);
+      expect(new Set(hands.flat().map(key))).toEqual(new Set(createDeck().map(key)));
+      expect(isValidDeal(hands)).toBe(true);
+    }
   });
 });
