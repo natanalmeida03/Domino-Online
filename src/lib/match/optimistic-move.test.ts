@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import type { Tile } from "@/lib/game";
+import { applyOptimisticMove, roundToShow } from "./optimistic-move";
+import type { PlayerRound } from "./player-round";
+
+const NOW = new Date("2026-11-23T12:00:00.000Z");
+
+function makeRound(overrides: Partial<PlayerRound["round"]> = {}, hand: Tile[] | null = [[6, 3], [2, 2], [1, 5]]): PlayerRound {
+  return {
+    match: { id: "m1", status: "playing", score: [0, 0], winnerTeam: null },
+    previousRound: null,
+    recentMoves: [{ id: 10, seat: 3, type: "play", tile: [6, 6], side: "left" }],
+    hand,
+    round: {
+      id: "r1",
+      matchId: "m1",
+      number: 1,
+      status: "playing",
+      board: { tiles: [[6, 6]], openingTile: null },
+      startingSeat: 3,
+      currentSeat: 0,
+      tileCounts: [3, 6, 6, 5],
+      moveCount: 1,
+      turnStartedAt: "2026-11-23T11:59:50.000Z",
+      endReason: null,
+      dominoType: null,
+      winnerTeam: null,
+      winnerSeat: null,
+      points: 0,
+      finalHands: null,
+      ...overrides,
+    },
+  };
+}
+
+describe("applyOptimisticMove", () => {
+  it("tira a peça da mão, põe na mesa e passa a vez", () => {
+    const next = applyOptimisticMove(makeRound(), 0, { type: "play", tile: [6, 3], side: "right" }, NOW);
+    expect(next).not.toBeNull();
+    expect(next!.hand).toEqual([[2, 2], [1, 5]]);
+    expect(next!.round.board.tiles).toEqual([[6, 6], [6, 3]]);
+    expect(next!.round.currentSeat).toBe(1);
+    expect(next!.round.moveCount).toBe(2);
+    expect(next!.round.tileCounts).toEqual([2, 6, 6, 5]);
+    expect(next!.round.turnStartedAt).toBe(NOW.toISOString());
+    expect(next!.recentMoves[0]).toEqual({ id: -2, seat: 0, type: "play", tile: [6, 3], side: "right" });
+    expect(next!.recentMoves).toHaveLength(2);
+  });
+
+  it("orienta a peça na ponta esquerda", () => {
+    const next = applyOptimisticMove(makeRound(), 0, { type: "play", tile: [6, 3], side: "left" }, NOW);
+    expect(next!.round.board.tiles).toEqual([[3, 6], [6, 6]]);
+  });
+
+  it("registra o passe de quem não tem peça", () => {
+    const data = makeRound({}, [[2, 2], [1, 5]]);
+    const next = applyOptimisticMove(data, 0, { type: "pass" }, NOW);
+    expect(next!.hand).toEqual([[2, 2], [1, 5]]);
+    expect(next!.round.board).toBe(data.round.board);
+    expect(next!.round.currentSeat).toBe(1);
+    expect(next!.recentMoves[0]).toEqual({ id: -2, seat: 0, type: "pass" });
+  });
+
+  it("guarda só as últimas jogadas", () => {
+    const data = makeRound();
+    data.recentMoves = [1, 2, 3, 4, 5].map((id) => ({ id, seat: 1 as const, type: "pass" as const }));
+    const next = applyOptimisticMove(data, 0, { type: "play", tile: [6, 3], side: "right" }, NOW);
+    expect(next!.recentMoves.map((move) => move.id)).toEqual([-2, 1, 2, 3, 4]);
+  });
+
+  it("não aplica jogadas que o servidor recusaria", () => {
+    const play = { type: "play" as const, tile: [6, 3] as Tile, side: "right" as const };
+    expect(applyOptimisticMove(makeRound({ currentSeat: 1 }), 0, play, NOW)).toBeNull();
+    expect(applyOptimisticMove(makeRound({ status: "finished" }), 0, play, NOW)).toBeNull();
+    expect(applyOptimisticMove(makeRound({}, null), 0, play, NOW)).toBeNull();
+    expect(applyOptimisticMove(makeRound(), 0, { ...play, tile: [4, 4] }, NOW)).toBeNull();
+    expect(applyOptimisticMove(makeRound(), 0, { ...play, tile: [2, 2] }, NOW)).toBeNull();
+    expect(applyOptimisticMove(makeRound(), 0, { type: "pass" }, NOW)).toBeNull();
+  });
+});
+
+describe("roundToShow", () => {
+  const server = makeRound();
+  const optimistic = applyOptimisticMove(server, 0, { type: "play", tile: [6, 3], side: "right" }, NOW);
+
+  it("mostra a jogada otimista até o servidor alcançá-la", () => {
+    expect(roundToShow(server, optimistic)).toBe(optimistic);
+    const caught = makeRound({ moveCount: 2, currentSeat: 1 });
+    expect(roundToShow(caught, optimistic)).toBe(caught);
+  });
+
+  it("volta ao servidor se a rodada mudou ou acabou", () => {
+    const newRound = makeRound({ id: "r2", moveCount: 0 });
+    expect(roundToShow(newRound, optimistic)).toBe(newRound);
+    const finished = makeRound({ status: "finished" });
+    expect(roundToShow(finished, optimistic)).toBe(finished);
+  });
+
+  it("sem estado otimista, mostra o do servidor", () => {
+    expect(roundToShow(server, null)).toBe(server);
+    expect(roundToShow(null, optimistic)).toBeNull();
+  });
+});
