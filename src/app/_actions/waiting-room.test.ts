@@ -5,6 +5,7 @@ import {
   getRoomView,
   leaveRoom,
   movePlayer,
+  playAgain,
   removePlayer,
   setReady,
   startMatch,
@@ -244,6 +245,33 @@ describe("ações da sala de espera", () => {
     const result = await startMatch("K7P4XM");
     expect(result.error).toMatch(/sempre em duplas/);
     expect(rpc).not.toHaveBeenCalledWith("start_match", expect.anything());
+  });
+
+  it("playAgain marca o jogador como pronto e espera os outros", async () => {
+    sessionUserId.mockResolvedValue("lu");
+    const notAllReady = [player("host", 0), player("rafa", 1, true), player("lu", 2, true), player("bia", 3)];
+    loadRoomView.mockResolvedValue(waiting("lu", notAllReady));
+
+    await playAgain("K7P4XM");
+
+    expect(updatesTo("room_players")[0]).toMatchObject({
+      payload: { is_ready: true },
+      filters: expect.arrayContaining([["eq", "user_id", "lu"]]),
+    });
+    expect(rpc).not.toHaveBeenCalledWith("start_match", expect.anything());
+  });
+
+  it("playAgain começa a nova partida quando os quatro pediram a revanche", async () => {
+    sessionUserId.mockResolvedValue("bia");
+    loadRoomView.mockResolvedValue(waiting("bia", fullReady));
+    rpc.mockResolvedValue({ data: [{ status: "started" }], error: null });
+
+    const result = await playAgain("K7P4XM");
+
+    expect(result.error).toBeUndefined();
+    const [, args] = rpc.mock.calls.find(([fn]) => fn === "start_match")!;
+    // Todos concordaram: a partida começa em nome do anfitrião.
+    expect(args).toMatchObject({ p_room_id: "mesa-1", p_user_id: "host" });
   });
 
   it("devolve erro genérico quando o banco falha", async () => {
