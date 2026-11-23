@@ -1,3 +1,6 @@
+/** Chave do `localStorage` onde a tela inicial guarda o nome do jogador. */
+export const PLAYER_NAME_STORAGE_KEY = "domino:player-name";
+
 export const PLAYER_NAME_MIN_LENGTH = 2;
 export const PLAYER_NAME_MAX_LENGTH = 20;
 

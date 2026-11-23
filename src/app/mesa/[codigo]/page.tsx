@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { isValidRoomCode, normalizeRoomCode } from "@/lib/room/room-code";
 import { WaitingRoomDemo } from "./_components/waiting-room-demo";
 
 export const metadata: Metadata = {
@@ -9,7 +11,12 @@ export const metadata: Metadata = {
 
 async function Room({ params }: { params: PageProps<"/mesa/[codigo]">["params"] }) {
   const { codigo } = await params;
-  return <WaitingRoomDemo code={codigo.toUpperCase()} />;
+  const code = normalizeRoomCode(codigo);
+  if (!isValidRoomCode(code)) notFound();
+  // Link digitado em minúsculas ou com espaços: leva para o endereço canônico.
+  if (code !== codigo) redirect(`/mesa/${code}`);
+
+  return <WaitingRoomDemo code={code} />;
 }
 
 export default function RoomPage({ params }: PageProps<"/mesa/[codigo]">) {

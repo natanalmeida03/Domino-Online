@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type GuestSessionResult =
-  | { ok: true; name: string }
+  | { ok: true; name: string; userId: string }
   | { ok: false; error: string };
 
 const GENERIC_ERROR = "Não foi possível entrar agora. Tente de novo em instantes.";
@@ -45,7 +45,7 @@ export async function startGuestSession(rawName: string): Promise<GuestSessionRe
       .upsert({ id: userId, display_name: displayName });
     if (profileError) throw profileError;
 
-    return { ok: true, name: displayName };
+    return { ok: true, name: displayName, userId };
   } catch (error) {
     console.error("Falha ao iniciar a sessão anônima:", error);
     return { ok: false, error: GENERIC_ERROR };
