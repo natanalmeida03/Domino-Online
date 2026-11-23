@@ -1,0 +1,82 @@
+/**
+ * Textos e contas da tela da partida, em funções puras: como a rodada terminou, o placar
+ * do ponto de vista do jogador (Nós × Eles) e quem passou a vez desde a última peça.
+ */
+
+import {
+  getEnds,
+  getValidMoves,
+  sameTile,
+  type Board,
+  type DominoType,
+  type Hand,
+  type MatchScore,
+  type Seat,
+  type Side,
+  type Team,
+  type Tile,
+} from "@/lib/game";
+import type { PublicRound, RecentMove } from "./player-round";
+
+export const tileLabel = (tile: Tile) => `${tile[0]}|${tile[1]}`;
+
+/** Nome de quem está no lugar, ou "Você" para o próprio jogador. */
+export function seatName(
+  players: readonly { userId: string; seat: number; name: string }[],
+  viewerId: string,
+  seat: Seat,
+): string {
+  const player = players.find((p) => p.seat === seat);
+  if (!player) return `Lugar ${seat + 1}`;
+  return player.userId === viewerId ? "Você" : player.name;
+}
+
+const DOMINO_LABELS: Readonly<Record<DominoType, string>> = {
+  simple: "Batida simples",
+  double: "Batida de bucha",
+  both_ends: "Batida nas duas pontas",
+  double_both_ends: "Batida de bucha nas duas pontas",
+};
+
+/** Como a rodada terminou, para o resumo. */
+export function describeRoundEnd(
+  round: Pick<PublicRound, "endReason" | "dominoType" | "winnerTeam">,
+): string {
+  if (round.endReason === "blocked") {
+    return round.winnerTeam === null ? "Jogo trancado e empatado" : "Jogo trancado";
+  }
+  if (round.endReason === "domino" && round.dominoType) return DOMINO_LABELS[round.dominoType];
+  return "Rodada em andamento";
+}
+
+export function pointsLabel(points: number): string {
+  return points === 1 ? "1 ponto" : `${points} pontos`;
+}
+
+/** Placar do ponto de vista de quem está jogando. */
+export function scoreFor(score: MatchScore, viewerTeam: Team): { us: number; them: number } {
+  return { us: score[viewerTeam], them: score[viewerTeam === 0 ? 1 : 0] };
+}
+
+/** Quem passou a vez desde a última peça jogada, do primeiro ao último. */
+export function passesSinceLastPlay(recentMoves: readonly RecentMove[]): Seat[] {
+  const seats: Seat[] = [];
+  for (const move of recentMoves) {
+    if (move.type !== "pass") break;
+    seats.unshift(move.seat);
+  }
+  return seats;
+}
+
+/**
+ * Pontas em que a peça pode ser jogada. Se as duas pontas dão no mesmo (mesa vazia ou
+ * pontas iguais), devolve uma só, para não perguntar à toa.
+ */
+export function sidesFor(hand: Hand, board: Board, tile: Tile): Side[] {
+  const sides = getValidMoves(hand, board)
+    .filter((move) => sameTile(move.tile, tile))
+    .map((move) => move.side);
+  const ends = getEnds(board);
+  if (sides.length === 2 && ends !== null && ends[0] === ends[1]) return ["left"];
+  return sides;
+}

@@ -1,0 +1,61 @@
+import type { SeatedPlayer } from "@/app/_actions/room-view";
+import { teamOf, type Seat, type Team } from "@/lib/game";
+import { describeRoundEnd, pointsLabel, seatName, tileLabel } from "@/lib/match/match-view";
+import type { PublicRound } from "@/lib/match/player-round";
+
+type RoundSummaryProps = {
+  round: PublicRound;
+  players: readonly SeatedPlayer[];
+  viewerId: string;
+  viewerTeam: Team;
+  /** id do título, para quem usa o resumo dentro de um modal. */
+  titleId?: string;
+};
+
+/** Resumo da rodada encerrada: como terminou, quem pontuou e as peças que sobraram. */
+export function RoundSummary({ round, players, viewerId, viewerTeam, titleId }: RoundSummaryProps) {
+  const winner =
+    round.winnerTeam === null
+      ? "Ninguém pontuou."
+      : round.winnerTeam === viewerTeam
+        ? `Nós ganhamos ${pointsLabel(round.points)}.`
+        : `Eles ganharam ${pointsLabel(round.points)}.`;
+  const winnerName =
+    round.endReason === "domino" && round.winnerSeat !== null
+      ? seatName(players, viewerId, round.winnerSeat)
+      : null;
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-4 text-cream">
+      <header className="text-center">
+        <p className="text-[13px] tracking-wide text-sage uppercase">Fim da rodada {round.number}</p>
+        <h2 id={titleId} className="font-wonk font-display mt-1 text-2xl leading-tight font-black">
+          {describeRoundEnd(round)}
+        </h2>
+        <p className="mt-1 text-[15px] text-sage">
+          {winnerName ? `${winnerName === "Você" ? "Você bateu" : `${winnerName} bateu`}. ` : ""}
+          {winner}
+        </p>
+      </header>
+
+      {round.finalHands ? (
+        <ul aria-label="Peças que sobraram" className="divide-y divide-cream/10 rounded-lg border border-cream/15 bg-field/60">
+          {round.finalHands.map((tiles, index) => {
+            const seat = index as Seat;
+            return (
+              <li key={seat} className="flex items-center justify-between gap-3 px-4 py-2 text-[15px]">
+                <span>
+                  {seatName(players, viewerId, seat)}{" "}
+                  <span className="text-sage">· {teamOf(seat) === viewerTeam ? "nós" : "eles"}</span>
+                </span>
+                <span className="font-mono text-[14px]">
+                  {tiles.length === 0 ? "sem peças" : tiles.map(tileLabel).join(" ")}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}

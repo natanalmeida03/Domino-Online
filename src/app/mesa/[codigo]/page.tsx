@@ -31,7 +31,7 @@ async function Room({ params }: { params: PageProps<"/mesa/[codigo]">["params"] 
     case "closed":
       return <RoomMessage title="Esta mesa foi encerrada." />;
     case "playing":
-      return <LiveMatch key={view.viewerId} view={view} />;
+      return <LiveMatch key={view.viewerId} code={code} view={view} />;
     case "outsider":
       return <JoinGate code={code} />;
     case "waiting":

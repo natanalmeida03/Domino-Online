@@ -5,7 +5,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Board, Seat, Tile } from "@/lib/game";
+import type { Board, DominoType, MatchScore, RoundEndReason, Seat, Team, Tile } from "@/lib/game";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
 export type PublicRound = {
@@ -18,21 +18,73 @@ export type PublicRound = {
   currentSeat: Seat;
   /** Quantas peças cada lugar tem na mão (índice = lugar). */
   tileCounts: number[];
+  /** Jogadas e passes já feitos: muda a cada jogada. */
+  moveCount: number;
+  /** Início da vez de `currentSeat` (ISO 8601). */
+  turnStartedAt: string;
+  /** Como a rodada terminou; tudo `null` enquanto ela está em andamento. */
+  endReason: RoundEndReason | null;
+  dominoType: DominoType | null;
+  winnerTeam: Team | null;
+  winnerSeat: Seat | null;
+  points: number;
+  /** Peças que sobraram em cada mão no fim da rodada (índice = lugar). */
+  finalHands: Tile[][] | null;
 };
 
+export type PublicMatch = {
+  id: string;
+  status: "playing" | "finished";
+  /** Pontos da dupla 0 e da dupla 1. */
+  score: MatchScore;
+  winnerTeam: Team | null;
+};
+
+/** Jogada ou passe recente, sem a peça (o que importa aqui é quem passou). */
+export type RecentMove = { seat: Seat; type: "play" | "pass" };
+
 export type PlayerRound = {
+  match: PublicMatch;
   round: PublicRound;
+  /** Rodada anterior da partida, para o resumo de como ela terminou. */
+  previousRound: PublicRound | null;
+  /** Últimas jogadas da rodada atual, da mais nova para a mais antiga. */
+  recentMoves: RecentMove[];
   /** Mão do jogador, ou `null` se ele não recebeu peças nesta rodada. */
   hand: Tile[] | null;
 };
 
 type RoundRow = Pick<
   Database["public"]["Tables"]["rounds"]["Row"],
-  "id" | "match_id" | "number" | "status" | "board" | "starting_seat" | "current_seat" | "tile_counts"
+  | "id"
+  | "match_id"
+  | "number"
+  | "status"
+  | "board"
+  | "starting_seat"
+  | "current_seat"
+  | "tile_counts"
+  | "move_count"
+  | "turn_started_at"
+  | "end_reason"
+  | "domino_type"
+  | "winner_team"
+  | "winner_seat"
+  | "points"
+  | "final_hands"
 >;
 
+type MatchRow = Pick<
+  Database["public"]["Tables"]["matches"]["Row"],
+  "id" | "status" | "team0_score" | "team1_score" | "winner_team"
+>;
+
+// Uma string só (sem concatenar), para o cliente tipado inferir as colunas.
 const ROUND_COLUMNS =
-  "id, match_id, number, status, board, starting_seat, current_seat, tile_counts";
+  "id, match_id, number, status, board, starting_seat, current_seat, tile_counts, move_count, turn_started_at, end_reason, domino_type, winner_team, winner_seat, points, final_hands";
+
+/** Quantas jogadas recentes carregar: bastam para ver os passes desde a última peça. */
+const RECENT_MOVES = 4;
 
 function isPip(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 6;
@@ -43,6 +95,11 @@ function toSeat(value: number): Seat {
     throw new Error(`Lugar inválido: ${value}`);
   }
   return value as Seat;
+}
+
+function toTeam(value: number): Team {
+  if (value !== 0 && value !== 1) throw new Error(`Dupla inválida: ${value}`);
+  return value;
 }
 
 /** Converte `[a, b]` do banco em peça; recusa qualquer outra coisa. */
@@ -79,6 +136,23 @@ export function toPublicRound(row: RoundRow): PublicRound {
     startingSeat: toSeat(row.starting_seat),
     currentSeat: toSeat(row.current_seat),
     tileCounts: [...row.tile_counts],
+    moveCount: row.move_count,
+    turnStartedAt: row.turn_started_at,
+    endReason: row.end_reason,
+    dominoType: row.domino_type,
+    winnerTeam: row.winner_team === null ? null : toTeam(row.winner_team),
+    winnerSeat: row.winner_seat === null ? null : toSeat(row.winner_seat),
+    points: row.points,
+    finalHands: Array.isArray(row.final_hands) ? row.final_hands.map(parseTiles) : null,
+  };
+}
+
+export function toPublicMatch(row: MatchRow): PublicMatch {
+  return {
+    id: row.id,
+    status: row.status,
+    score: [row.team0_score, row.team1_score],
+    winnerTeam: row.winner_team === null ? null : toTeam(row.winner_team),
   };
 }
 
@@ -93,7 +167,7 @@ export async function loadPlayerRound(
 ): Promise<PlayerRound | null> {
   const { data: match, error: matchError } = await supabase
     .from("matches")
-    .select("id")
+    .select("id, status, team0_score, team1_score, winner_team")
     .eq("room_id", roomId)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -101,14 +175,15 @@ export async function loadPlayerRound(
   if (matchError) throw matchError;
   if (!match) return null;
 
-  const { data: round, error: roundError } = await supabase
+  // A rodada atual e a anterior (para o resumo de como ela terminou).
+  const { data: rounds, error: roundError } = await supabase
     .from("rounds")
     .select(ROUND_COLUMNS)
     .eq("match_id", match.id)
     .order("number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(2);
   if (roundError) throw roundError;
+  const [round, previous] = rounds ?? [];
   if (!round) return null;
 
   const { data: hand, error: handError } = await supabase
@@ -119,5 +194,19 @@ export async function loadPlayerRound(
     .maybeSingle();
   if (handError) throw handError;
 
-  return { round: toPublicRound(round), hand: hand ? parseTiles(hand.tiles) : null };
+  const { data: moves, error: movesError } = await supabase
+    .from("moves")
+    .select("seat, type")
+    .eq("round_id", round.id)
+    .order("id", { ascending: false })
+    .limit(RECENT_MOVES);
+  if (movesError) throw movesError;
+
+  return {
+    match: toPublicMatch(match),
+    round: toPublicRound(round),
+    previousRound: previous ? toPublicRound(previous) : null,
+    recentMoves: (moves ?? []).map((move) => ({ seat: toSeat(move.seat), type: move.type })),
+    hand: hand ? parseTiles(hand.tiles) : null,
+  };
 }

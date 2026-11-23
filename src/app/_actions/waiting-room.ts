@@ -194,27 +194,57 @@ export async function startMatch(code: string): Promise<RoomActionResult> {
     const status = getStartStatus(room, viewerId);
     if (!status.canStart) throw new RoomActionError(`Ainda não dá para começar: ${status.reason}.`);
 
-    const round = dealRound(createCryptoRng());
-    const { data, error } = await admin.rpc("start_match", {
-      p_room_id: roomId,
-      p_user_id: viewerId,
-      p_hands: round.hands as unknown as Json,
-      p_starting_seat: round.startingSeat,
-    });
+    await dealAndStart(admin, roomId, viewerId);
+  });
+}
+
+/**
+ * Embaralha, distribui e chama `start_match()` em nome do anfitrião. Se outro pedido
+ * começou a partida antes, não faz nada: a mesa recarregada já mostra o jogo.
+ */
+async function dealAndStart(admin: AdminClient, roomId: string, hostId: string): Promise<void> {
+  const round = dealRound(createCryptoRng());
+  const { data, error } = await admin.rpc("start_match", {
+    p_room_id: roomId,
+    p_user_id: hostId,
+    p_hands: round.hands as unknown as Json,
+    p_starting_seat: round.startingSeat,
+  });
+  if (error) throw error;
+
+  switch (data?.[0]?.status) {
+    case "started":
+    case "not_waiting":
+      return;
+    case "not_host":
+      throw new RoomActionError("Só o anfitrião pode começar a partida.");
+    case "not_ready":
+      throw new RoomActionError("Ainda não dá para começar: a mesa mudou. Confira os jogadores.");
+    default:
+      throw new Error(`start_match devolveu ${JSON.stringify(data)}`);
+  }
+}
+
+/**
+ * "Jogar de novo" depois do fim da partida: marca o jogador como pronto e, quando os quatro
+ * pediram a revanche, começa uma nova partida na mesma mesa, com as mesmas duplas. Todos
+ * concordaram, então quem pediu por último começa em nome do anfitrião.
+ */
+export async function playAgain(code: string): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId }) => {
+    const { error } = await admin
+      .from("room_players")
+      .update({ is_ready: true })
+      .eq("room_id", roomId)
+      .eq("user_id", viewerId)
+      .is("left_at", null);
     if (error) throw error;
 
-    switch (data?.[0]?.status) {
-      case "started":
-      // Outro pedido começou a partida antes: a mesa recarregada já mostra o jogo.
-      case "not_waiting":
-        return;
-      case "not_host":
-        throw new RoomActionError("Só o anfitrião pode começar a partida.");
-      case "not_ready":
-        throw new RoomActionError("Ainda não dá para começar: a mesa mudou. Confira os jogadores.");
-      default:
-        throw new Error(`start_match devolveu ${JSON.stringify(data)}`);
-    }
+    const view = await currentView(admin, code);
+    if (view.kind !== "waiting" || view.room.rules.format !== "pairs") return;
+    if (!getStartStatus(view.room, view.room.hostId).canStart) return;
+
+    await dealAndStart(admin, roomId, view.room.hostId);
   });
 }
 

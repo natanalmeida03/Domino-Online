@@ -225,15 +225,19 @@ export type Database = {
           board: Json
           created_at: string
           current_seat: number
+          domino_type: Database["public"]["Enums"]["domino_type"] | null
           end_reason: Database["public"]["Enums"]["round_end_reason"] | null
+          final_hands: Json | null
           finished_at: string | null
           id: string
           match_id: string
+          move_count: number
           number: number
           points: number
           starting_seat: number
           status: Database["public"]["Enums"]["round_status"]
           tile_counts: number[]
+          turn_started_at: string
           winner_seat: number | null
           winner_team: number | null
         }
@@ -241,15 +245,19 @@ export type Database = {
           board?: Json
           created_at?: string
           current_seat: number
+          domino_type?: Database["public"]["Enums"]["domino_type"] | null
           end_reason?: Database["public"]["Enums"]["round_end_reason"] | null
+          final_hands?: Json | null
           finished_at?: string | null
           id?: string
           match_id: string
+          move_count?: number
           number: number
           points?: number
           starting_seat: number
           status?: Database["public"]["Enums"]["round_status"]
           tile_counts?: number[]
+          turn_started_at?: string
           winner_seat?: number | null
           winner_team?: number | null
         }
@@ -257,15 +265,19 @@ export type Database = {
           board?: Json
           created_at?: string
           current_seat?: number
+          domino_type?: Database["public"]["Enums"]["domino_type"] | null
           end_reason?: Database["public"]["Enums"]["round_end_reason"] | null
+          final_hands?: Json | null
           finished_at?: string | null
           id?: string
           match_id?: string
+          move_count?: number
           number?: number
           points?: number
           starting_seat?: number
           status?: Database["public"]["Enums"]["round_status"]
           tile_counts?: number[]
+          turn_started_at?: string
           winner_seat?: number | null
           winner_team?: number | null
         }
@@ -310,6 +322,23 @@ export type Database = {
           status: string
         }[]
       }
+      record_moves: {
+        Args: {
+          p_board: Json
+          p_current_seat: number
+          p_expected_move_count: number
+          p_hands: Json
+          p_moves: Json
+          p_result?: Json
+          p_round_id: string
+          p_timeout_seconds?: number
+        }
+        Returns: {
+          match_finished: boolean
+          round_finished: boolean
+          status: string
+        }[]
+      }
       start_next_round: {
         Args: { p_hands: Json; p_match_id: string; p_starting_seat: number }
         Returns: {
@@ -320,6 +349,7 @@ export type Database = {
     }
     Enums: {
       board_side: "left" | "right"
+      domino_type: "simple" | "double" | "both_ends" | "double_both_ends"
       match_status: "playing" | "finished"
       move_type: "play" | "pass"
       room_status: "waiting" | "playing" | "finished"
@@ -454,6 +484,7 @@ export const Constants = {
   public: {
     Enums: {
       board_side: ["left", "right"],
+      domino_type: ["simple", "double", "both_ends", "double_both_ends"],
       match_status: ["playing", "finished"],
       move_type: ["play", "pass"],
       room_status: ["waiting", "playing", "finished"],
