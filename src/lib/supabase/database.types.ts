@@ -234,6 +234,7 @@ export type Database = {
           starting_seat: number
           status: Database["public"]["Enums"]["round_status"]
           tile_counts: number[]
+          winner_seat: number | null
           winner_team: number | null
         }
         Insert: {
@@ -249,6 +250,7 @@ export type Database = {
           starting_seat: number
           status?: Database["public"]["Enums"]["round_status"]
           tile_counts?: number[]
+          winner_seat?: number | null
           winner_team?: number | null
         }
         Update: {
@@ -264,6 +266,7 @@ export type Database = {
           starting_seat?: number
           status?: Database["public"]["Enums"]["round_status"]
           tile_counts?: number[]
+          winner_seat?: number | null
           winner_team?: number | null
         }
         Relationships: [
@@ -293,6 +296,26 @@ export type Database = {
       leave_room: {
         Args: { p_room_id: string; p_user_id: string }
         Returns: string
+      }
+      start_match: {
+        Args: {
+          p_hands: Json
+          p_room_id: string
+          p_starting_seat: number
+          p_user_id: string
+        }
+        Returns: {
+          match_id: string
+          round_id: string
+          status: string
+        }[]
+      }
+      start_next_round: {
+        Args: { p_hands: Json; p_match_id: string; p_starting_seat: number }
+        Returns: {
+          round_id: string
+          status: string
+        }[]
       }
     }
     Enums: {

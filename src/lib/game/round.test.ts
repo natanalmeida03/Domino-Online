@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRng, dealValid } from "./deal";
-import { applyMove, createRound, findStartingSeat, isRoundOver } from "./round";
+import { applyMove, createRound, dealRound, findStartingSeat, isRoundOver } from "./round";
+import { DOUBLE_SIX, sameTile } from "./tiles";
 import type { Hand, PlayMove, RoundState, Seat, Tile } from "./types";
 
 function makeState(
@@ -166,5 +167,34 @@ describe("isRoundOver", () => {
     // Dupla 0: 1 + 4 = 5; dupla 1: 2 + 3 = 5.
     const tied = makeState([[[0, 1]], [[0, 2]], [[2, 2]], [[0, 3]]], [[6, 6]]);
     expect(isRoundOver(tied)).toEqual({ reason: "blocked", winnerTeam: null, winnerSeat: null });
+  });
+});
+
+describe("dealRound", () => {
+  const holderOfDoubleSix = (state: RoundState) =>
+    state.hands.findIndex((hand) => hand.some((tile) => sameTile(tile, DOUBLE_SIX)));
+
+  it("na primeira rodada sai quem recebeu o 6|6, com ele", () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const state = dealRound(createSeededRng(seed));
+      expect(state.hands.map((hand) => hand.length)).toEqual([7, 7, 7, 7]);
+      expect(state.startingSeat).toBe(holderOfDoubleSix(state));
+      expect(state.currentSeat).toBe(state.startingSeat);
+      expect(state.board).toEqual({ tiles: [], openingTile: DOUBLE_SIX });
+      expect(state.lastPlay).toBeNull();
+    }
+  });
+
+  it("nas seguintes sai quem venceu a anterior, com qualquer peça", () => {
+    const state = dealRound(createSeededRng(7), 1);
+    expect(state.startingSeat).toBe(1);
+    expect(state.currentSeat).toBe(1);
+    expect(state.board).toEqual({ tiles: [], openingTile: null });
+  });
+
+  it("depois de um trancado empatado volta a sair quem tem o 6|6", () => {
+    const state = dealRound(createSeededRng(7), null);
+    expect(state.startingSeat).toBe(holderOfDoubleSix(state));
+    expect(state.board.openingTile).toEqual(DOUBLE_SIX);
   });
 });

@@ -185,19 +185,65 @@ describe("ações da sala de espera", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("startMatch passa a mesa para playing", async () => {
-    loadRoomView
-      .mockResolvedValueOnce(waiting("host", fullReady))
-      .mockResolvedValueOnce({ kind: "playing" });
+  it("startMatch distribui as peças no servidor e chama start_match", async () => {
+    const playing = { kind: "playing", roomId: "mesa-1", viewerId: "host", players: [] };
+    loadRoomView.mockResolvedValueOnce(waiting("host", fullReady)).mockResolvedValueOnce(playing);
+    rpc.mockResolvedValue({ data: [{ status: "started", match_id: "p1", round_id: "r1" }], error: null });
 
-    await expect(startMatch("K7P4XM")).resolves.toEqual({ view: { kind: "playing" } });
-    expect(updatesTo("rooms")[0]).toMatchObject({
-      payload: { status: "playing" },
-      filters: [
-        ["eq", "id", "mesa-1"],
-        ["eq", "status", "waiting"],
-      ],
-    });
+    await expect(startMatch("K7P4XM")).resolves.toEqual({ view: playing, error: undefined });
+
+    const [name, args] = rpc.mock.calls.find(([fn]) => fn === "start_match")!;
+    expect(name).toBe("start_match");
+    expect(args).toMatchObject({ p_room_id: "mesa-1", p_user_id: "host" });
+
+    const hands = args.p_hands as [number, number][][];
+    const tiles = hands.flat().map(([a, b]) => `${a}|${b}`);
+    expect(hands.map((hand) => hand.length)).toEqual([7, 7, 7, 7]);
+    expect(new Set(tiles).size).toBe(28);
+    expect(hands.every((hand) => hand.filter(([a, b]) => a === b).length <= 5)).toBe(true);
+    expect(tiles.slice(args.p_starting_seat * 7, args.p_starting_seat * 7 + 7)).toContain("6|6");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("startMatch usa aleatoriedade criptográfica", async () => {
+    const spy = vi.spyOn(crypto, "getRandomValues");
+    loadRoomView.mockResolvedValue(waiting("host", fullReady));
+    rpc.mockResolvedValue({ data: [{ status: "started" }], error: null });
+
+    await startMatch("K7P4XM");
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("startMatch não acusa erro quando outro pedido já começou a partida", async () => {
+    loadRoomView.mockResolvedValue(waiting("host", fullReady));
+    rpc.mockResolvedValue({ data: [{ status: "not_waiting" }], error: null });
+    const result = await startMatch("K7P4XM");
+    expect(result.error).toBeUndefined();
+  });
+
+  it("startMatch avisa quando a mesa mudou antes de começar", async () => {
+    loadRoomView.mockResolvedValue(waiting("host", fullReady));
+    rpc.mockResolvedValue({ data: [{ status: "not_ready" }], error: null });
+    const result = await startMatch("K7P4XM");
+    expect(result.error).toMatch(/a mesa mudou/);
+  });
+
+  it("startMatch trata resposta inesperada do banco como erro genérico", async () => {
+    loadRoomView.mockResolvedValue(waiting("host", fullReady));
+    rpc.mockResolvedValue({ data: [{ status: "invalid_deal" }], error: null });
+    const result = await startMatch("K7P4XM");
+    expect(result.error).toMatch(/Não foi possível/);
+  });
+
+  it("startMatch só joga em duplas", async () => {
+    const view = waiting("host", [player("host", 0, true), player("rafa", 1, true)]);
+    if (view.kind === "waiting") view.room.rules.format = "solo";
+    loadRoomView.mockResolvedValue(view);
+
+    const result = await startMatch("K7P4XM");
+    expect(result.error).toMatch(/sempre em duplas/);
+    expect(rpc).not.toHaveBeenCalledWith("start_match", expect.anything());
   });
 
   it("devolve erro genérico quando o banco falha", async () => {

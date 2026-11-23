@@ -63,3 +63,15 @@ export function createSeededRng(seed: number): Rng {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/**
+ * Gerador com aleatoriedade criptográfica (`crypto.getRandomValues`), para embaralhar as
+ * peças no servidor sem que ninguém consiga prever a distribuição.
+ */
+export function createCryptoRng(): Rng {
+  const buffer = new Uint32Array(1);
+  return () => {
+    crypto.getRandomValues(buffer);
+    return buffer[0] / 4294967296;
+  };
+}
