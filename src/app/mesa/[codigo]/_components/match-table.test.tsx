@@ -185,14 +185,30 @@ describe("MatchTable", () => {
     expect(third).toHaveFocus();
   });
 
+  /** Faz `document.elementsFromPoint` devolver o elemento indicado (o jsdom não tem layout). */
+  function pointAt(element: () => Element | null) {
+    Object.defineProperty(document, "elementsFromPoint", {
+      value: vi.fn(() => {
+        const found = element();
+        return found ? [found] : [];
+      }),
+      configurable: true,
+    });
+  }
+
   it("joga a peça arrastada para a mesa", () => {
     const { onPlay } = renderTable({
       viewerId: "lu",
       data: { ...data, round: { ...round, board: { tiles: [[6, 6]], openingTile: null } }, hand: [[6, 2]] },
     });
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
-    fireEvent.dragStart(screen.getByRole("button", { name: "Peça 6 e 2" }), { dataTransfer });
-    fireEvent.drop(screen.getByRole("list", { name: /Mesa/ }), { dataTransfer });
+    pointAt(() => screen.getByRole("list", { name: /Mesa/ }));
+    const tile = screen.getByRole("button", { name: "Peça 6 e 2" });
+    fireEvent.pointerDown(tile, { button: 0, pointerId: 1, clientX: 10, clientY: 300 });
+    fireEvent.pointerMove(tile, { pointerId: 1, clientX: 40, clientY: 100 });
+    fireEvent.pointerUp(tile, { pointerId: 1, clientX: 40, clientY: 100 });
+    // O clique que o navegador dispara depois de soltar não joga a peça de novo.
+    fireEvent.click(tile);
+    expect(onPlay).toHaveBeenCalledTimes(1);
     expect(onPlay).toHaveBeenCalledWith([6, 2], "left");
   });
 
@@ -203,15 +219,35 @@ describe("MatchTable", () => {
     });
     expect(document.querySelector("[data-end]")).toBeNull();
 
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
-    fireEvent.dragStart(screen.getByRole("button", { name: "Peça 1 e 5" }), { dataTransfer });
-    // A peça só cabe na ponta do 5: um encaixe só, à direita.
+    pointAt(() => document.querySelector('[data-end="right"]'));
+    const tile = screen.getByRole("button", { name: "Peça 1 e 5" });
+    fireEvent.pointerDown(tile, { button: 0, pointerId: 1, clientX: 10, clientY: 300 });
+    // Um toque sem arrastar ainda não mostra os encaixes.
+    expect(document.querySelector("[data-end]")).toBeNull();
+    fireEvent.pointerMove(tile, { pointerId: 1, clientX: 50, clientY: 150 });
+    fireEvent.pointerMove(tile, { pointerId: 1, clientX: 60, clientY: 120 });
+    // A peça só cabe na ponta do 5: um encaixe só, à direita, destacado sob o dedo.
     const slots = document.querySelectorAll<HTMLButtonElement>("[data-end]");
     expect([...slots].map((slot) => slot.dataset.end)).toEqual(["right"]);
+    expect(slots[0].className).toContain("bg-mustard/35");
 
-    fireEvent.drop(slots[0], { dataTransfer });
+    fireEvent.pointerUp(tile, { pointerId: 1, clientX: 60, clientY: 120 });
     expect(onPlay).toHaveBeenCalledWith([1, 5], "right");
     expect(document.querySelector("[data-end]")).toBeNull();
+  });
+
+  it("devolve a peça à mão se for solta fora da mesa", () => {
+    const { onPlay } = renderTable({
+      viewerId: "lu",
+      data: { ...data, round: { ...round, board: { tiles: [[6, 6]], openingTile: null } }, hand: [[6, 2]] },
+    });
+    pointAt(() => null);
+    const tile = screen.getByRole("button", { name: "Peça 6 e 2" });
+    fireEvent.pointerDown(tile, { button: 0, pointerId: 1, clientX: 10, clientY: 300 });
+    fireEvent.pointerMove(tile, { pointerId: 1, clientX: 200, clientY: 300 });
+    fireEvent.pointerUp(tile, { pointerId: 1, clientX: 200, clientY: 300 });
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(tile.style.transform).toBe("");
   });
 
   it("avisa quem passou e mostra o registro das últimas jogadas", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DominoTile } from "@/app/_components/domino-tile";
 import { getEnds, isDouble, type Board, type Side, type Tile } from "@/lib/game";
 import { ghostCell, layoutBoard, type BoardCell } from "@/lib/match/board-layout";
@@ -14,10 +14,10 @@ type BoardViewProps = {
   /** Pontas em que essa peça pode ser jogada. */
   targets: readonly Side[];
   onPickSide: (side: Side) => void;
-  /** Uma peça da mão está sendo arrastada sobre a mesa. */
+  /** Uma peça da mão está sendo arrastada. */
   dragging: boolean;
-  /** Peça solta na mesa: numa ponta, ou em qualquer lugar (`null`). */
-  onDropTile: (side: Side | null) => void;
+  /** Onde está a peça arrastada: numa ponta, em outro lugar da mesa ou fora dela. */
+  over?: Side | "board" | null;
   /** Estilo das pedras escolhido na aparência. */
   tileStyle?: TileStyle;
 };
@@ -46,11 +46,6 @@ export function unitFor(width: number): number {
   return Math.max(14, Math.min(26, Math.floor(width / 17)));
 }
 
-function allowDrop(event: DragEvent) {
-  event.preventDefault();
-  event.dataTransfer.dropEffect = "move";
-}
-
 /** Contorno tracejado do encaixe, mais forte com a peça arrastada em cima dele. */
 function ghostClass(active: boolean) {
   return `rounded-[6px] border-2 border-dashed outline-none transition-colors ${
@@ -69,11 +64,10 @@ export function BoardView({
   targets,
   onPickSide,
   dragging,
-  onDropTile,
+  over = null,
   tileStyle = "classic",
 }: BoardViewProps) {
   const [ref, width] = useWidth();
-  const [over, setOver] = useState<Side | null>(null);
   const unit = unitFor(width);
   // Uma unidade de folga: a bucha atravessada na coluna da dobra passa meia unidade da borda.
   const units = Math.floor(width / unit) - 1;
@@ -96,14 +90,10 @@ export function BoardView({
   return (
     <div
       ref={ref}
-      onDragOver={dragging ? allowDrop : undefined}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(null);
-        onDropTile(null);
-      }}
+      // Área que recebe a peça arrastada da mão (ver `dropTargetAt`).
+      data-board
       className={`flex min-h-32 w-full min-w-0 items-center justify-center rounded-2xl transition ${
-        dragging ? "bg-mustard/5" : ""
+        dragging ? (over === null ? "bg-mustard/5" : "bg-mustard/10") : ""
       }`}
     >
       {board.tiles.length === 0 ? (
@@ -116,9 +106,6 @@ export function BoardView({
               tabIndex={-1}
               title="Jogar aqui"
               onClick={() => onPickSide(targets[0])}
-              onDragOver={allowDrop}
-              onDragEnter={() => setOver("left")}
-              onDragLeave={() => setOver(null)}
               className={`cursor-pointer ${ghostClass(over === "left")}`}
               style={{ width: unit * (upright ? 1 : 2), height: unit * (upright ? 2 : 1) }}
             />
@@ -171,15 +158,6 @@ export function BoardView({
               tabIndex={-1}
               title={ends ? `Jogar na ponta do ${side === "left" ? ends[0] : ends[1]}` : undefined}
               onClick={() => onPickSide(side)}
-              onDragOver={allowDrop}
-              onDragEnter={() => setOver(side)}
-              onDragLeave={() => setOver((current) => (current === side ? null : current))}
-              onDrop={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setOver(null);
-                onDropTile(side);
-              }}
               className={`absolute z-10 cursor-pointer ${ghostClass(over === side)}`}
               style={{ ...place(cell), width: cell.width * unit, height: cell.height * unit }}
             />
