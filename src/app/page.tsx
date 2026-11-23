@@ -45,7 +45,7 @@ export default function Home() {
 
       <header className="relative flex items-start justify-between gap-4 px-6 pt-6 sm:pt-[38px] sm:pr-[86px] sm:pl-[43px]">
         <p className="pt-0.5 text-[11px] font-semibold text-sage-muted uppercase">
-          Olá!! Bom Jogo.
+          Bom jogo. Boa companhia.
         </p>
         <Link
           href="/como-jogar"
@@ -73,7 +73,7 @@ export default function Home() {
       </div>
 
       <footer className="relative px-6 pb-12 text-center text-[13px] text-sage sm:pb-24">
-        Feito com ❤️ por NATANGOATOSO
+        Cada um na sua tela. Todo mundo na mesma mesa.
       </footer>
     </TableFrame>
   );
