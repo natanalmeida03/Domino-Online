@@ -20,6 +20,18 @@ import type { PublicRound, RecentMove } from "./player-round";
 
 export const tileLabel = (tile: Tile) => `${tile[0]}|${tile[1]}`;
 
+/** Nome da peça para leitores de tela: "Peça 6 e 3". */
+export const tileName = (tile: Tile) => `Peça ${tile[0]} e ${tile[1]}`;
+
+/** Lugares em volta da mesa vistos por quem joga: ele embaixo, o parceiro em frente. */
+export type SeatPosition = "bottom" | "right" | "top" | "left";
+
+/** Onde cada lugar aparece na tela. A vez passa para a direita (sentido anti-horário). */
+export function seatsAround(viewerSeat: Seat): Record<SeatPosition, Seat> {
+  const at = (offset: number) => ((viewerSeat + offset) % 4) as Seat;
+  return { bottom: viewerSeat, right: at(1), top: at(2), left: at(3) };
+}
+
 /** Nome de quem está no lugar, ou "Você" para o próprio jogador. */
 export function seatName(
   players: readonly { userId: string; seat: number; name: string }[],
@@ -59,7 +71,9 @@ export function scoreFor(score: MatchScore, viewerTeam: Team): { us: number; the
 }
 
 /** Quem passou a vez desde a última peça jogada, do primeiro ao último. */
-export function passesSinceLastPlay(recentMoves: readonly RecentMove[]): Seat[] {
+export function passesSinceLastPlay(
+  recentMoves: readonly Pick<RecentMove, "seat" | "type">[],
+): Seat[] {
   const seats: Seat[] = [];
   for (const move of recentMoves) {
     if (move.type !== "pass") break;
@@ -79,4 +93,10 @@ export function sidesFor(hand: Hand, board: Board, tile: Tile): Side[] {
   const ends = getEnds(board);
   if (sides.length === 2 && ends !== null && ends[0] === ends[1]) return ["left"];
   return sides;
+}
+
+/** Linha do registro das últimas jogadas: "Rafa jogou 6 e 3" ou "Bia passou". */
+export function describeMove(move: RecentMove, name: string): string {
+  if (move.type === "pass") return `${name} passou`;
+  return `${name} jogou ${move.tile[0]} e ${move.tile[1]}`;
 }

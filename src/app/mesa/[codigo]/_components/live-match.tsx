@@ -208,6 +208,7 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
         viewerId={viewerId}
         targetScore={targetScore}
         secondsLeft={secondsLeft}
+        turnTime={turnTime}
         pending={pending}
         error={error}
         onPlay={(tile: Tile, side: Side) => run(() => playTile(round.id, tile, side))}

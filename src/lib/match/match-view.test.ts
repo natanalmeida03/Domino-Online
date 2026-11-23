@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { describeRoundEnd, passesSinceLastPlay, pointsLabel, scoreFor, sidesFor } from "./match-view";
+import {
+  describeMove,
+  describeRoundEnd,
+  passesSinceLastPlay,
+  pointsLabel,
+  scoreFor,
+  seatsAround,
+  sidesFor,
+  tileName,
+} from "./match-view";
 
 describe("describeRoundEnd", () => {
   it("nomeia cada tipo de batida e o trancado", () => {
@@ -41,6 +50,28 @@ describe("passesSinceLastPlay", () => {
     ).toEqual([1, 2]);
     expect(passesSinceLastPlay([{ seat: 0, type: "play" }])).toEqual([]);
     expect(passesSinceLastPlay([])).toEqual([]);
+  });
+});
+
+describe("tileName", () => {
+  it("dá o nome da peça para leitores de tela", () => {
+    expect(tileName([6, 3])).toBe("Peça 6 e 3");
+  });
+});
+
+describe("seatsAround", () => {
+  it("põe o jogador embaixo, o parceiro em frente e quem joga depois à direita", () => {
+    expect(seatsAround(0)).toEqual({ bottom: 0, right: 1, top: 2, left: 3 });
+    expect(seatsAround(3)).toEqual({ bottom: 3, right: 0, top: 1, left: 2 });
+  });
+});
+
+describe("describeMove", () => {
+  it("descreve a jogada e o passe", () => {
+    expect(describeMove({ seat: 1, type: "play", tile: [6, 3], side: "left" }, "Rafa")).toBe(
+      "Rafa jogou 6 e 3",
+    );
+    expect(describeMove({ seat: 3, type: "pass" }, "Bia")).toBe("Bia passou");
   });
 });
 

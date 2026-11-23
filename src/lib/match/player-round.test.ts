@@ -138,8 +138,8 @@ describe("loadPlayerRound", () => {
       rounds: [roundRow, finishedRow],
       hands: { tiles: [[0, 1], [6, 6]] },
       moves: [
-        { seat: 1, type: "pass" },
-        { seat: 0, type: "play" },
+        { seat: 1, type: "pass", tile: null, side: null },
+        { seat: 0, type: "play", tile: [6, 3], side: "right" },
       ],
     });
 
@@ -151,7 +151,7 @@ describe("loadPlayerRound", () => {
     expect(result?.previousRound?.id).toBe("rodada-0");
     expect(result?.recentMoves).toEqual([
       { seat: 1, type: "pass" },
-      { seat: 0, type: "play" },
+      { seat: 0, type: "play", tile: [6, 3], side: "right" },
     ]);
     expect(filters.moves).toEqual([["round_id", "rodada-1"]]);
     expect(filters.matches).toEqual([["room_id", "mesa-1"]]);

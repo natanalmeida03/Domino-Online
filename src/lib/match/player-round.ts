@@ -5,7 +5,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Board, DominoType, MatchScore, RoundEndReason, Seat, Team, Tile } from "@/lib/game";
+import type { Board, DominoType, MatchScore, RoundEndReason, Seat, Side, Team, Tile } from "@/lib/game";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
 export type PublicRound = {
@@ -40,8 +40,10 @@ export type PublicMatch = {
   winnerTeam: Team | null;
 };
 
-/** Jogada ou passe recente, sem a peça (o que importa aqui é quem passou). */
-export type RecentMove = { seat: Seat; type: "play" | "pass" };
+/** Jogada ou passe recente, para o aviso de "Passou" e o registro das últimas jogadas. */
+export type RecentMove =
+  | { seat: Seat; type: "play"; tile: Tile; side: Side }
+  | { seat: Seat; type: "pass" };
 
 export type PlayerRound = {
   match: PublicMatch;
@@ -83,8 +85,8 @@ type MatchRow = Pick<
 const ROUND_COLUMNS =
   "id, match_id, number, status, board, starting_seat, current_seat, tile_counts, move_count, turn_started_at, end_reason, domino_type, winner_team, winner_seat, points, final_hands";
 
-/** Quantas jogadas recentes carregar: bastam para ver os passes desde a última peça. */
-const RECENT_MOVES = 4;
+/** Quantas jogadas recentes carregar: bastam para o registro e para os passes desde a última peça. */
+const RECENT_MOVES = 5;
 
 function isPip(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 6;
@@ -156,6 +158,14 @@ export function toPublicMatch(row: MatchRow): PublicMatch {
   };
 }
 
+type MoveRow = Pick<Database["public"]["Tables"]["moves"]["Row"], "seat" | "type" | "tile" | "side">;
+
+export function toRecentMove(row: MoveRow): RecentMove {
+  const seat = toSeat(row.seat);
+  if (row.type === "pass") return { seat, type: "pass" };
+  return { seat, type: "play", tile: parseTile(row.tile), side: row.side ?? "right" };
+}
+
 /**
  * Rodada mais recente da partida mais recente da mesa, com a mão do jogador.
  * Devolve `null` enquanto a mesa não tem partida.
@@ -196,7 +206,7 @@ export async function loadPlayerRound(
 
   const { data: moves, error: movesError } = await supabase
     .from("moves")
-    .select("seat, type")
+    .select("seat, type, tile, side")
     .eq("round_id", round.id)
     .order("id", { ascending: false })
     .limit(RECENT_MOVES);
@@ -206,7 +216,7 @@ export async function loadPlayerRound(
     match: toPublicMatch(match),
     round: toPublicRound(round),
     previousRound: previous ? toPublicRound(previous) : null,
-    recentMoves: (moves ?? []).map((move) => ({ seat: toSeat(move.seat), type: move.type })),
+    recentMoves: (moves ?? []).map(toRecentMove),
     hand: hand ? parseTiles(hand.tiles) : null,
   };
 }

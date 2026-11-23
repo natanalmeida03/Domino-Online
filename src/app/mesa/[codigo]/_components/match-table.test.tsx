@@ -64,13 +64,21 @@ function renderTable(overrides: Partial<Parameters<typeof MatchTable>[0]> = {}) 
 }
 
 describe("MatchTable", () => {
-  it("mostra de quem é a vez, a saída com o 6|6 e as peças de cada um", () => {
+  it("anuncia de quem é a vez e a saída com o 6|6", () => {
     renderTable();
 
     expect(screen.getByRole("heading", { name: "Rodada 1" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Vez de Lu, saindo com o 6|6.");
-    expect(screen.getByText("Você")).toBeInTheDocument();
-    expect(screen.getAllByText("7 peças")).toHaveLength(4);
+    expect(screen.getByRole("status")).toHaveTextContent("Vez de Lu, saindo com a peça 6 e 6.");
+    expect(screen.getByText("Saída com a peça 6 e 6")).toBeInTheDocument();
+  });
+
+  it("põe o parceiro em frente e os adversários dos lados, com as peças viradas", () => {
+    renderTable({ secondsLeft: 12, turnTime: 30 });
+
+    expect(screen.getByRole("region", { name: "Lu, nós: 7 peças, na vez" })).toHaveTextContent("12s");
+    expect(screen.getByRole("region", { name: "Rafa, eles: 7 peças" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Bia, eles: 7 peças" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Você, nós: 3 peças" })).toBeInTheDocument();
   });
 
   it("deixa o placar sempre visível como Nós × Eles", () => {
@@ -78,12 +86,19 @@ describe("MatchTable", () => {
     expect(screen.getByLabelText("Placar: nós 3, eles 1. Vence quem fizer 6.")).toBeInTheDocument();
   });
 
-  it("mostra só a mão do jogador, sem jogada fora da vez", () => {
-    renderTable();
+  it("mostra a mão com rótulos e sem jogada fora da vez", () => {
+    const { onPlay } = renderTable();
     const hand = screen.getByRole("list", { name: "3 peças" });
     const tiles = within(hand).getAllByRole("button");
-    expect(tiles.map((tile) => tile.textContent)).toEqual(["0|1", "2|2", "3|5"]);
-    expect(tiles.every((tile) => (tile as HTMLButtonElement).disabled)).toBe(true);
+    expect(tiles.map((tile) => tile.getAttribute("aria-label"))).toEqual([
+      "Peça 0 e 1",
+      "Peça 2 e 2",
+      "Peça 3 e 5",
+    ]);
+    expect(tiles.every((tile) => tile.getAttribute("aria-disabled") === "true")).toBe(true);
+
+    fireEvent.click(tiles[0]);
+    expect(onPlay).not.toHaveBeenCalled();
   });
 
   it("na vez do jogador, joga direto quando a peça só cabe em uma ponta", () => {
@@ -91,43 +106,98 @@ describe("MatchTable", () => {
       viewerId: "lu",
       data: { ...data, hand: [[6, 6], [1, 2]] },
     });
-    expect(screen.getByRole("status")).toHaveTextContent("É a sua vez, saindo com o 6|6.");
-    expect(screen.getByRole("button", { name: "1|2" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("É a sua vez, saindo com a peça 6 e 6.");
+    expect(screen.getByRole("button", { name: "Peça 1 e 2" })).toHaveAttribute("aria-disabled", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Jogar 6|6" }));
+    fireEvent.click(screen.getByRole("button", { name: "Peça 6 e 6" }));
     expect(onPlay).toHaveBeenCalledWith([6, 6], "left");
   });
 
-  it("pergunta a ponta quando a peça cabe nas duas", () => {
-    const { onPlay } = renderTable({
-      viewerId: "lu",
-      data: {
-        ...data,
-        round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } },
-        hand: [[3, 5]],
-      },
+  it("desenha as peças da mesa em sequência, com rótulos", () => {
+    renderTable({
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 6], [6, 5]], openingTile: null } } },
     });
-
-    fireEvent.click(screen.getByRole("button", { name: "Jogar 3|5" }));
-    expect(onPlay).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Na ponta direita" }));
-    expect(onPlay).toHaveBeenCalledWith([3, 5], "right");
+    const board = screen.getByRole("list", { name: "Mesa: 3 peças, pontas 3 e 5" });
+    expect(within(board).getAllByRole("img").map((tile) => tile.getAttribute("aria-label"))).toEqual([
+      "Peça 3 e 6",
+      "Peça 6 e 6",
+      "Peça 6 e 5",
+    ]);
   });
 
-  it("avisa quem passou e mostra o tempo da vez", () => {
+  it("pergunta a ponta quando a peça cabe nas duas, pelo botão ou pela mesa", () => {
+    const { onPlay } = renderTable({
+      viewerId: "lu",
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[3, 5]] },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Peça 3 e 5" }));
+    expect(onPlay).not.toHaveBeenCalled();
+    const group = screen.getByRole("group", { name: "Onde jogar a peça 3 e 5" });
+    // O foco vai para a primeira ponta, para seguir só com o teclado.
+    expect(within(group).getByRole("button", { name: "Na ponta do 3" })).toHaveFocus();
+
+    fireEvent.click(within(group).getByRole("button", { name: "Na ponta do 5" }));
+    expect(onPlay).toHaveBeenCalledWith([3, 5], "right");
+
+    fireEvent.click(screen.getByRole("button", { name: "Peça 3 e 5" }));
+    const leftEnd = document.querySelector<HTMLButtonElement>('[data-end="left"]');
+    expect(leftEnd).not.toBeNull();
+    fireEvent.click(leftEnd!);
+    expect(onPlay).toHaveBeenLastCalledWith([3, 5], "left");
+  });
+
+  it("cancela a escolha da ponta com Esc", () => {
     renderTable({
-      secondsLeft: 12,
+      viewerId: "lu",
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[3, 5]] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Peça 3 e 5" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Na ponta do 3" }), { key: "Escape" });
+    expect(screen.queryByRole("group", { name: /Onde jogar/ })).not.toBeInTheDocument();
+  });
+
+  it("anda pela mão com as setas", () => {
+    renderTable();
+    const [first, second, third] = within(screen.getByRole("list", { name: "3 peças" })).getAllByRole("button");
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(second).toHaveFocus();
+    fireEvent.keyDown(second, { key: "ArrowLeft" });
+    fireEvent.keyDown(first, { key: "ArrowLeft" });
+    expect(third).toHaveFocus();
+  });
+
+  it("joga a peça arrastada para a mesa", () => {
+    const { onPlay } = renderTable({
+      viewerId: "lu",
+      data: { ...data, round: { ...round, board: { tiles: [[6, 6]], openingTile: null } }, hand: [[6, 2]] },
+    });
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(screen.getByRole("button", { name: "Peça 6 e 2" }), { dataTransfer });
+    fireEvent.drop(screen.getByRole("list", { name: /Mesa/ }), { dataTransfer });
+    expect(onPlay).toHaveBeenCalledWith([6, 2], "left");
+  });
+
+  it("avisa quem passou e mostra o registro das últimas jogadas", () => {
+    renderTable({
       data: {
         ...data,
         round: { ...round, board: { tiles: [[6, 6]], openingTile: null }, currentSeat: 0 },
         recentMoves: [
           { seat: 3, type: "pass" },
-          { seat: 2, type: "play" },
+          { seat: 2, type: "play", tile: [6, 6], side: "left" },
         ],
       },
     });
     expect(screen.getByText("Bia passou.")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("É a sua vez. 12s");
+    expect(screen.getByRole("region", { name: "Bia, eles: 7 peças, passou" })).toHaveTextContent("Passou");
+    const log = screen.getByRole("list", { name: "Últimas jogadas" });
+    expect(within(log).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Bia passou",
+      "Lu jogou 6 e 6",
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent("É a sua vez.");
   });
 
   it("oferece passar a vez só para quem não tem jogada", () => {
