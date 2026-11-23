@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { TableFrame } from "@/app/mesa/_components/table-frame";
+import { TableFrame } from "@/app/_components/table-frame";
 import { JoinRoomScreen } from "./_components/join-room-screen";
 
 export const metadata: Metadata = {
