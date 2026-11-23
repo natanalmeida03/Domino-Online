@@ -1,0 +1,26 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="81.5" height="150" viewBox="0 0 81.5 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pedra seis e tr&#195;&#170;s" filter="url(#filter0_d_0_30)">
+<rect x="4" width="67.5" height="135" rx="8.1" fill="#FFF5DD"/>
+<rect id="Divis&#195;&#179;ria" x="13.45" y="66.75" width="48.6" height="1.5" rx="0.75" fill="#CBBE9E"/>
+<circle id="Ponto" cx="22.9" cy="16.875" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_2" cx="52.6" cy="16.875" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_3" cx="22.9" cy="33.75" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_4" cx="52.6" cy="33.75" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_5" cx="22.9" cy="50.625" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_6" cx="52.6" cy="50.625" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_7" cx="22.9" cy="86.4" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_8" cx="37.75" cy="101.25" r="4.3875" fill="#24243B"/>
+<circle id="Ponto_9" cx="52.6" cy="116.1" r="4.3875" fill="#24243B"/>
+</g>
+<defs>
+<filter id="filter0_d_0_30" x="0" y="0" width="81.5" height="150" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="3" dy="8"/>
+<feGaussianBlur stdDeviation="3.5"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.03 0 0 0 0 0.06 0 0 0 0 0.03 0 0 0 0.38 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_30"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_30" result="shape"/>
+</filter>
+</defs>
+</svg>
