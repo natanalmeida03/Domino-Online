@@ -92,6 +92,10 @@ npm run db:types
 Os clientes de `src/lib/supabase/` são tipados com o `Database` gerado; rode
 `npm run db:types` depois de cada migration e versione o arquivo gerado.
 
+Os testes de RLS ficam em `supabase/tests/`. Cada arquivo roda dentro de uma transação e
+desfaz tudo no fim, então pode ser executado no projeto da nuvem (pelo SQL Editor do painel ou
+com `psql`); qualquer falha interrompe com uma exceção.
+
 ### Scripts
 
 | Comando              | O que faz                          |
