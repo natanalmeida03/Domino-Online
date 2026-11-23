@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { TableFrame } from "@/app/mesa/_components/table-frame";
@@ -20,6 +21,8 @@ async function Room({ params }: { params: PageProps<"/mesa/[codigo]">["params"] 
   // Link digitado em minúsculas ou com espaços: leva para o endereço canônico.
   if (code !== codigo) redirect(`/mesa/${code}`);
 
+  // A mesa depende da sessão e do banco: tudo daqui em diante roda só na requisição.
+  await connection();
   const access = await loadRoomAccess(code);
   switch (access.kind) {
     case "not-found":
