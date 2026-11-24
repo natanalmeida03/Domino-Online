@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { SeatedPlayer } from "@/app/_actions/room-view";
 import { DominoTile } from "@/app/_components/domino-tile";
+import { IconButton } from "@/app/_components/icon-button";
+import { FlagIcon, PaletteIcon } from "@/app/_components/icons";
 import { canPlay, getEnds, sameTile, teamOf, type Seat, type Side, type Tile } from "@/lib/game";
 import {
   describeMove,
@@ -82,8 +84,8 @@ const focusRing =
 
 const AREA: Readonly<Record<Exclude<SeatPosition, "bottom">, string>> = {
   top: "[grid-area:top] self-start sm:justify-self-center sm:w-56",
-  left: "[grid-area:left] self-start sm:self-center sm:w-40",
-  right: "[grid-area:right] self-start sm:self-center sm:w-40",
+  left: "[grid-area:left] self-start sm:self-center sm:w-52",
+  right: "[grid-area:right] self-start sm:self-center sm:w-52",
 };
 
 /**
@@ -235,6 +237,7 @@ export function MatchTable({
       <SeatPanel
         key={position}
         name={nameOf(s)}
+        team={teamOf(s)}
         teamLabel={teamOf(s) === viewerTeam ? "nós" : "eles"}
         tileCount={round.tileCounts[s] ?? 0}
         isTurn={playing && round.currentSeat === s}
@@ -253,7 +256,7 @@ export function MatchTable({
 
   return (
     <div className="relative flex w-full min-w-0 flex-1 flex-col gap-3 px-4 py-5 text-table-text sm:gap-4 sm:px-8 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0">
           <h1 className="font-wonk font-display text-2xl leading-tight font-black">Rodada {round.number}</h1>
           <p role="status" className="text-[14px] text-table-muted">
@@ -261,27 +264,24 @@ export function MatchTable({
             {openingText}.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <Scoreboard score={match.score} viewerTeam={viewerTeam} targetScore={targetScore} compact />
           {onOpenAppearance ? (
-            <button
-              type="button"
+            <IconButton
+              label="Aparência"
+              icon={<PaletteIcon />}
               onClick={onOpenAppearance}
               aria-haspopup="dialog"
-              className={`h-9 rounded-lg border border-field-border-soft bg-field px-3 text-[13px] font-semibold text-cream transition-colors hover:border-mustard ${focusRing}`}
-            >
-              Aparência
-            </button>
+            />
           ) : null}
           {onAbandon ? (
-            <button
-              type="button"
+            <IconButton
+              label="Abandonar"
+              icon={<FlagIcon />}
+              tone="danger"
               onClick={() => setConfirmAbandon(true)}
               aria-haspopup="dialog"
-              className={`h-9 rounded-lg border border-field-border-soft bg-field px-3 text-[13px] font-semibold text-cream transition-colors hover:border-danger ${focusRing}`}
-            >
-              Abandonar
-            </button>
+            />
           ) : null}
         </div>
       </header>
@@ -311,7 +311,7 @@ export function MatchTable({
             />
           </div>
           {recentMoves.length > 0 ? (
-            <ol aria-label="Últimas jogadas" className="flex flex-col items-center gap-0.5 text-[12px] text-table-muted">
+            <ol aria-label="Últimas jogadas" className="flex flex-col items-center gap-0.5 text-[13px] text-table-muted">
               {recentMoves.slice(0, LOG_SIZE).map((move, index) => (
                 <li key={move.id} className={index === 0 ? "text-table-text" : "opacity-70"}>
                   {describeMove(move, nameOf(move.seat))}
@@ -324,11 +324,12 @@ export function MatchTable({
 
       <section aria-labelledby="hand-title" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="hand-title" className="text-[13px] font-medium tracking-wide text-table-muted uppercase">
+          <h2 id="hand-title" className="text-[14px] font-semibold text-table-text">
             Sua mão
           </h2>
           <SeatPanel
             name="Você"
+            team={viewerTeam}
             teamLabel="nós"
             tileCount={hand?.length ?? 0}
             isTurn={myTurn}
@@ -336,7 +337,7 @@ export function MatchTable({
             turnTime={turnTime}
             passed={passes.includes(viewerSeat)}
             showTiles={false}
-            className="w-44"
+            className="w-44 sm:w-60"
           />
         </div>
 

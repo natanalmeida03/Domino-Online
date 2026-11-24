@@ -12,6 +12,8 @@ import {
   type Ref,
 } from "react";
 import { BOT_LEVEL_LABELS } from "@/lib/game/bot";
+import { CheckIcon } from "@/app/_components/icons";
+import { TEAM_COLORS } from "@/app/_components/team-colors";
 import type { RoomPlayer, Team } from "@/lib/room/waiting-room";
 
 export type PlayerAction = {
@@ -99,7 +101,7 @@ function PlayerMenu({ playerName, actions }: { playerName: string; actions: read
   }
 
   return (
-    <div className="absolute top-1.5 right-1.5">
+    <div className="absolute top-1/2 right-1.5 -translate-y-1/2">
       <button
         ref={buttonRef}
         type="button"
@@ -108,7 +110,7 @@ function PlayerMenu({ playerName, actions }: { playerName: string; actions: read
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className="flex size-7 items-center justify-center rounded-md text-lg leading-none text-sage transition-colors hover:bg-field hover:text-cream focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mustard"
+        className="flex size-9 items-center justify-center rounded-md text-lg leading-none text-sage transition-colors hover:bg-field hover:text-cream focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mustard"
       >
         <span aria-hidden>⋯</span>
       </button>
@@ -146,7 +148,7 @@ function PlayerMenu({ playerName, actions }: { playerName: string; actions: read
   );
 }
 
-/** Cartão do jogador na mesa: puxador, nome, papel, conexão e "Pronto". */
+/** Cartão do jogador na mesa: puxador, avatar na cor do time, nome, papel, conexão e "Pronto". */
 export function PlayerCard({
   player,
   displayName,
@@ -184,13 +186,15 @@ export function PlayerCard({
     }
   }
 
+  const color = TEAM_COLORS[player.team];
+
   return (
     <li
       ref={cardRef}
       data-player={player.userId}
       style={style}
-      className={`relative flex min-h-[74px] items-center gap-1.5 rounded-[7px] bg-felt-card py-2.5 pl-1.5 sm:gap-3 ${
-        actions.length > 0 ? "pr-8" : "pr-3"
+      className={`relative flex min-h-16 items-center gap-2 rounded-xl bg-felt-card py-2 pl-1 sm:gap-2.5 ${
+        actions.length > 0 ? "pr-10" : "pr-3"
       } ${
         isDragging
           ? "z-20 shadow-[0_12px_28px_rgb(0_0_0/0.4)] ring-2 ring-mustard"
@@ -219,16 +223,22 @@ export function PlayerCard({
         </span>
       )}
 
+      <span
+        aria-hidden
+        className={`relative grid size-9 flex-none place-items-center rounded-full font-display text-[16px] font-black text-ink ${color.bg}`}
+      >
+        {displayName.charAt(0).toUpperCase()}
+        {player.isReady ? (
+          <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-ok text-ink ring-2 ring-felt-card">
+            <CheckIcon size={12} strokeWidth={3} />
+          </span>
+        ) : null}
+      </span>
+
       <div className="min-w-0 flex-1">
-        <p className="text-[17px] leading-tight font-semibold break-words text-cream">{displayName}</p>
-        <p className="mt-1 text-[11px] text-sage">
-          {meta}
-          {player.isReady && (
-            <span className="mt-1 ml-0 block w-fit rounded-full bg-mustard/20 px-2 py-px text-[10px] font-bold tracking-wide text-mustard uppercase sm:ml-2 sm:inline-block">
-              <span aria-hidden>✓ </span>Pronto
-            </span>
-          )}
-        </p>
+        <p className="truncate text-[16px] leading-tight font-semibold text-cream">{displayName}</p>
+        <p className="mt-0.5 truncate text-[13px] text-sage">{meta}</p>
+        {player.isReady ? <span className="sr-only">Pronto</span> : null}
       </div>
 
       {actions.length > 0 && <PlayerMenu playerName={displayName} actions={actions} />}

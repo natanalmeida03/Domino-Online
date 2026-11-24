@@ -101,7 +101,7 @@ export function HomeForm() {
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex w-full max-w-[340px] flex-col">
-      <label htmlFor={nameId} className="text-[13px] font-medium text-cream">
+      <label htmlFor={nameId} className="text-[14px] font-medium text-cream">
         Seu nome
       </label>
       <input
@@ -137,11 +137,11 @@ export function HomeForm() {
 
       <div className="mt-6 flex items-center gap-4" aria-hidden>
         <span className="h-px flex-1 bg-divider/35" />
-        <span className="text-[13px] font-medium text-cream">ou</span>
+        <span className="text-[14px] font-medium text-cream">ou</span>
         <span className="h-px flex-1 bg-divider/35" />
       </div>
 
-      <label htmlFor={codeId} className="mt-5 text-[13px] font-medium text-cream">
+      <label htmlFor={codeId} className="mt-5 text-[14px] font-medium text-cream">
         Código da mesa
       </label>
       <div className="mt-2.5 flex gap-2.5">

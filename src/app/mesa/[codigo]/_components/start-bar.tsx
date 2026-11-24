@@ -11,9 +11,14 @@ type StartBarProps = {
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cream";
 
+const primary = `h-14 w-full rounded-xl text-[17px] font-bold transition lg:w-[260px] ${focusRing} enabled:bg-mustard enabled:text-ink enabled:shadow-[0_4px_0_0_rgb(10_26_15/0.3)] enabled:hover:brightness-105 enabled:active:translate-y-[2px] enabled:active:shadow-[0_2px_0_0_rgb(10_26_15/0.3)] disabled:cursor-not-allowed disabled:bg-button-off disabled:text-button-off-text`;
+
+const secondary = `h-14 w-full rounded-xl border border-cream/30 text-[17px] font-semibold text-cream transition-colors hover:border-mustard hover:text-mustard lg:w-[260px] ${focusRing}`;
+
 /**
- * Rodapé: estado da mesa, "Estou pronto" (só quem não é anfitrião) e "Iniciar partida" (só
- * o anfitrião, para quem clicar em iniciar já é estar pronto).
+ * Ação da sala de espera: "Estou pronto" (quem não é anfitrião) ou "Iniciar partida" (o
+ * anfitrião, para quem clicar em iniciar já é estar pronto), com uma linha de status. No
+ * celular fica presa embaixo da tela; no PC, no rodapé, com o botão à direita.
  */
 export function StartBar({ status, isHost, isReady, onToggleReady, onStart }: StartBarProps) {
   const reasonId = "start-reason";
@@ -21,50 +26,37 @@ export function StartBar({ status, isHost, isReady, onToggleReady, onStart }: St
   return (
     <section
       aria-label="Início da partida"
-      className="flex flex-col gap-6 border-t border-felt-rule/50 pt-6 lg:flex-row lg:items-start lg:justify-between"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-cream/10 bg-felt/95 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur lg:static lg:flex lg:items-center lg:justify-between lg:gap-6 lg:bg-transparent lg:px-0 lg:pt-6 lg:pb-0 lg:backdrop-blur-none"
     >
-      <div>
-        <h2 className="font-wonk font-display text-[27px] leading-[1.25] font-black text-cream">
-          {status.headline}
-        </h2>
-        <p className="mt-2.5 text-sm text-sage">{status.hint}</p>
+      <div className="hidden lg:block">
+        <h2 className="text-[17px] font-semibold text-cream">{status.headline}</h2>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        {!isHost && (
+      <div className="flex flex-col items-center gap-2 lg:items-end">
+        {isHost ? (
+          <button
+            type="button"
+            onClick={onStart}
+            disabled={!status.canStart}
+            aria-describedby={reasonId}
+            className={primary}
+          >
+            Iniciar partida
+          </button>
+        ) : (
           <button
             type="button"
             aria-pressed={isReady}
             onClick={onToggleReady}
-            className={`h-[60px] shrink-0 rounded-[9px] border px-6 text-[17px] font-bold transition-colors sm:w-[200px] ${focusRing} ${
-              isReady
-                ? "border-mustard bg-mustard/15 text-mustard hover:bg-mustard/25"
-                : "border-field-border-soft bg-field text-cream hover:border-mustard"
-            }`}
+            aria-describedby={reasonId}
+            className={isReady ? secondary : primary}
           >
             {isReady ? "Não estou pronto" : "Estou pronto"}
           </button>
         )}
-
-        <div className="flex flex-col sm:w-[300px]">
-          {isHost && (
-            <button
-              type="button"
-              onClick={onStart}
-              disabled={!status.canStart}
-              aria-describedby={reasonId}
-              className={`h-[60px] rounded-[9px] text-[17px] font-bold transition ${focusRing} enabled:bg-mustard enabled:text-ink enabled:shadow-[0_5px_0_0_rgb(10_26_15/0.3)] enabled:hover:brightness-105 enabled:active:translate-y-[3px] enabled:active:shadow-[0_2px_0_0_rgb(10_26_15/0.3)] disabled:cursor-not-allowed disabled:bg-button-off disabled:text-button-off-text`}
-            >
-              Iniciar partida
-            </button>
-          )}
-          <p
-            id={reasonId}
-            className={`text-center text-xs text-sage ${isHost ? "mt-3" : "sm:flex sm:h-[60px] sm:items-center sm:justify-center"}`}
-          >
-            {status.reason}
-          </p>
-        </div>
+        <p id={reasonId} className="text-center text-[13px] text-cream-soft lg:text-right">
+          {status.reason}
+        </p>
       </div>
     </section>
   );

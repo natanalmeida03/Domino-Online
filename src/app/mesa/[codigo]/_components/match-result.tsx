@@ -72,7 +72,7 @@ export function MatchResult({
             type="button"
             onClick={onPlayAgain}
             disabled={pending || waitingRematch}
-            className={`h-[52px] flex-1 rounded-[9px] text-[16px] font-bold transition ${focusRing} enabled:bg-mustard enabled:text-ink enabled:hover:brightness-105 disabled:cursor-not-allowed disabled:bg-button-off disabled:text-button-off-text`}
+            className={`h-[52px] w-full rounded-xl text-[16px] font-bold transition sm:w-auto sm:flex-1 ${focusRing} enabled:bg-mustard enabled:text-ink enabled:hover:brightness-105 disabled:cursor-not-allowed disabled:bg-button-off disabled:text-button-off-text`}
           >
             Jogar de novo
           </button>
@@ -81,7 +81,7 @@ export function MatchResult({
           type="button"
           onClick={onLeave}
           disabled={pending}
-          className={`h-[52px] flex-1 rounded-[9px] border border-field-border-soft bg-field text-[16px] font-semibold text-cream transition-colors hover:border-mustard ${focusRing}`}
+          className={`h-[52px] w-full rounded-xl border border-cream/30 text-[16px] sm:w-auto sm:flex-1 font-semibold text-cream transition-colors hover:border-mustard ${focusRing}`}
         >
           {forfeit ? "Voltar ao início" : "Sair da mesa"}
         </button>

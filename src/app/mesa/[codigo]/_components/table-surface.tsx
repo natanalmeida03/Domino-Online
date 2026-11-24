@@ -8,9 +8,7 @@ import type { TableStyle } from "@/lib/appearance/appearance";
 export function TableSurface({ table, children }: { table: TableStyle; children: ReactNode }) {
   return (
     <div data-table={table} className="contents">
-      <div aria-hidden className="table-surface pointer-events-none absolute inset-0">
-        <div className="absolute inset-3 rounded-[16px] border border-table-line sm:inset-[21px] sm:rounded-[24px]" />
-      </div>
+      <div aria-hidden className="table-surface pointer-events-none absolute inset-0" />
       {children}
     </div>
   );

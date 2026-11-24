@@ -28,6 +28,15 @@
   --color-danger: #f3a48c;
   --color-danger-strong: #9b3b25;
 
+  /*
+   * Cor de cada dupla, igual para todo mundo: o time 1 é dourado e o time 2, terracota.
+   * Aparece no lobby, nos avatares da partida e no placar.
+   */
+  --color-team-a: #e2b664;
+  --color-team-b: #e8916b;
+  /* Selo de "pronto": verde-claro, para não parecer alerta. */
+  --color-ok: #a9dcae;
+
   /* Sala de espera */
   --color-felt-card: #2b5141;
   --color-felt-rule: #5e7b64;
@@ -95,7 +104,7 @@
 }
 
 body {
-  background: var(--color-wood);
+  background: var(--color-felt);
   color: var(--color-cream);
 }
 
@@ -116,26 +125,17 @@ body {
   }
 }
 
-@layer components {
-  /* Moldura de madeira: veios horizontais (alternando escuro e claro) e verticais. */
-  .wood-frame {
-    background-color: var(--color-wood);
-    background-image:
-      repeating-linear-gradient(
-        to bottom,
-        transparent 0 4px,
-        rgb(56 39 29 / 0.25) 4px 5px,
-        transparent 5px 7px,
-        rgb(164 118 77 / 0.25) 7px 8px,
-        transparent 8px 10px
-      ),
-      repeating-linear-gradient(
-        to right,
-        transparent 0 3px,
-        rgb(176 138 96 / 0.17) 3px 4px
-      );
-  }
+/* Fundo de madeira em volta da mesa (só no PC): tons lisos, sem textura. */
+@utility wood-frame {
+  background-color: var(--color-wood-dark);
+  background-image: radial-gradient(
+    ellipse 80% 70% at 50% 40%,
+    var(--color-wood) 0%,
+    var(--color-wood-dark) 100%
+  );
+}
 
+@layer components {
   /* Tampo de feltro: verde mais claro no centro, escurecendo para as bordas. */
   .felt {
     background-color: var(--color-felt);

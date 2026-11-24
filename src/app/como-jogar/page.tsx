@@ -89,7 +89,7 @@ export default function HowToPlay() {
           </p>
           <div className="overflow-x-auto rounded-xl border border-felt-line">
             <table className="w-full text-left text-[14px]">
-              <thead className="bg-rim/40 text-[12px] text-sage uppercase">
+              <thead className="bg-rim/40 text-[13px] text-cream-soft uppercase">
                 <tr>
                   <th scope="col" className="px-4 py-2.5 font-semibold">
                     Batida

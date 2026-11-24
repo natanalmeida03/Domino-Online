@@ -28,6 +28,7 @@ import { RoomHeader } from "./room-header";
 import { RulesSummary } from "./rules-summary";
 import { StartBar } from "./start-bar";
 import { TeamSlot } from "./team-slot";
+import { useInvite } from "./use-invite";
 
 export type WaitingRoomProps = {
   room: WaitingRoomState;
@@ -77,6 +78,7 @@ export function WaitingRoom({
   const isHost = viewerId === room.hostId;
   const viewer = players.find((player) => player.userId === viewerId);
   const status = getStartStatus(room, viewerId);
+  const invite = useInvite(room.code);
 
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   // Salva no navegador: a partida usa a mesma escolha.
@@ -182,27 +184,26 @@ export function WaitingRoom({
   const draggedPlayer = drag ? players.find((player) => player.userId === drag.userId) : undefined;
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[1364px] flex-1 flex-col px-6 pt-6 pb-10 sm:px-11 sm:pt-9 sm:pb-[60px]">
+    <div className="relative mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-5 pt-5 pb-40 sm:px-10 sm:pt-8 lg:pb-10">
       <RoomHeader onOpenAppearance={() => setAppearanceOpen(true)} onLeave={onLeave} />
 
-      <div className="mx-auto mt-10 flex w-full max-w-[1108px] flex-1 flex-col lg:mt-[49px]">
-        <InviteCard roomName={room.name} code={room.code} visibility={room.visibility} />
+      <div className="mx-auto mt-8 flex w-full max-w-[1040px] flex-1 flex-col lg:mt-10">
+        <InviteCard roomName={room.name} visibility={room.visibility} invite={invite}>
+          {isHost ? null : <RulesSummary rules={rules} />}
+        </InviteCard>
 
-        <div className="mt-14 flex flex-col gap-16 lg:mt-[35px] lg:flex-row lg:justify-between lg:gap-10">
-          <section aria-labelledby="players-title" className="lg:w-[560px]">
+        <div className="mt-10 flex flex-col gap-10 lg:mb-12 lg:flex-row lg:justify-between lg:gap-14">
+          <section aria-labelledby="players-title" className="min-w-0 lg:flex-1">
             <div className="flex items-baseline justify-between gap-4">
-              <h2
-                id="players-title"
-                className="font-wonk font-display text-2xl leading-[1.25] font-black text-cream"
-              >
+              <h2 id="players-title" className="text-[15px] font-semibold text-cream">
                 À mesa
               </h2>
-              <p className="text-[13px] font-medium text-sage">
+              <p className="text-[14px] font-medium text-cream-soft">
                 {players.length} de {maxPlayersFor(rules.format)} jogadores
               </p>
             </div>
 
-            <div className="mt-[34px] grid grid-cols-2 gap-3 sm:gap-5">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
               {TEAMS.map((team) => {
                 const teamPlayers = playersOfTeam(players, team);
                 return (
@@ -215,6 +216,7 @@ export function WaitingRoom({
                     isDropTarget={
                       !!draggedPlayer && drag?.overTeam === team && canDrop(draggedPlayer, team)
                     }
+                    onInvite={invite.share}
                     onAddBot={
                       onAddBot && canAddBot(room, viewerId, team)
                         ? () => onAddBot(team, DEFAULT_BOT_LEVEL)
@@ -255,9 +257,8 @@ export function WaitingRoom({
               })}
             </div>
 
-            <p id={MOVE_HINT_ID} className="mt-7 text-[11px] text-sage">
+            <p id={MOVE_HINT_ID} className="mt-4 text-[13px] text-sage">
               Arraste pelo puxador para mudar o time de um jogador.
-              {isHost && onAddBot ? " Lugares vazios podem ser preenchidos com bots." : null}
               <span className="sr-only">
                 {" "}
                 No teclado, use as setas ou Enter no puxador, ou o menu de ações do jogador.
@@ -268,16 +269,14 @@ export function WaitingRoom({
             </p>
           </section>
 
-          <div className="lg:w-[440px]">
-            {isHost ? (
+          {isHost ? (
+            <div className="lg:w-[400px] lg:shrink-0">
               <HouseRules rules={rules} onChange={onRulesChange} />
-            ) : (
-              <RulesSummary rules={rules} />
-            )}
-          </div>
+            </div>
+          ) : null}
         </div>
 
-        <div className="mt-14 lg:mt-[70px]">
+        <div className="lg:mt-auto lg:border-t lg:border-cream/10 lg:pt-2">
           <StartBar
             status={status}
             isHost={isHost}
