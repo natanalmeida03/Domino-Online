@@ -153,6 +153,14 @@ export function reseatPlayers(players: readonly RoomPlayer[], format: GameFormat
   });
 }
 
+/** Resumo curto das regras escolhidas, para quem não é anfitrião (sempre em duplas). */
+export function describeRules(rules: HouseRules): string[] {
+  return [
+    `${rules.targetScore} ${plural(rules.targetScore, "ponto", "pontos")} para vencer`,
+    rules.turnTime === null ? "Tempo livre" : `${rules.turnTime} s por jogada`,
+  ];
+}
+
 export type StartStatus = {
   canStart: boolean;
   /** Frase de destaque do rodapé. */
@@ -165,6 +173,25 @@ export type StartStatus = {
 
 function plural(count: number, singular: string, pluralForm: string) {
   return count === 1 ? singular : pluralForm;
+}
+
+/**
+ * O jogador conta como pronto para o início? O anfitrião sempre conta: ele não marca
+ * "Estou pronto", e clicar em "Iniciar partida" já é o pronto dele.
+ */
+export function countsAsReady(room: WaitingRoomState, player: RoomPlayer): boolean {
+  return player.isReady || player.userId === room.hostId;
+}
+
+/**
+ * Revanche: mesa completa e todos, anfitrião incluído, pediram para jogar de novo.
+ * Aqui o anfitrião não conta como pronto sozinho, porque não há "Iniciar partida".
+ */
+export function isRematchReady(room: WaitingRoomState): boolean {
+  return (
+    room.players.length === maxPlayersFor(room.rules.format) &&
+    room.players.every((player) => player.isReady)
+  );
 }
 
 /** O que falta para a partida começar: mesa completa e todos prontos. */
@@ -181,7 +208,7 @@ export function getStartStatus(room: WaitingRoomState, viewerId: string): StartS
     };
   }
 
-  const notReady = room.players.filter((player) => !player.isReady).length;
+  const notReady = room.players.filter((player) => !countsAsReady(room, player)).length;
   if (notReady > 0) {
     return {
       canStart: false,

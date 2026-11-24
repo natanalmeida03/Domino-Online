@@ -22,7 +22,7 @@ type OptionGroupProps<T> = {
   className?: string;
 };
 
-/** Seletor segmentado ("Em duplas | Individual"), feito com rádios nativos. */
+/** Seletor segmentado ("30 s | 60 s | Livre"), feito com rádios nativos. */
 export function OptionGroup<T>({
   labelledBy,
   describedBy,

@@ -3,10 +3,8 @@
 import { useId, useState, type ReactNode } from "react";
 import {
   clampTargetScore,
-  maxPlayersFor,
   TARGET_SCORE_MAX,
   TARGET_SCORE_MIN,
-  type GameFormat,
   type HouseRules as Rules,
   type TurnTime,
 } from "@/lib/room/waiting-room";
@@ -14,10 +12,6 @@ import { OptionGroup, type Option } from "./option-group";
 
 type HouseRulesProps = {
   rules: Rules;
-  /** Só o anfitrião altera as regras. */
-  editable: boolean;
-  /** Formatos em que os jogadores sentados não cabem. */
-  blockedFormats?: readonly GameFormat[];
   onChange: (rules: Rules) => void;
 };
 
@@ -55,22 +49,14 @@ function RuleRow({
   );
 }
 
-/** "Regras da casa": formato, pontos para vencer e tempo por jogada. */
-export function HouseRules({ rules, editable, blockedFormats = [], onChange }: HouseRulesProps) {
+/**
+ * "Regras da casa" editáveis: pontos para vencer e tempo por jogada. A partida é sempre em
+ * duplas, então não há escolha de formato. Só o anfitrião vê este bloco; os demais veem o
+ * resumo de `RulesSummary`.
+ */
+export function HouseRules({ rules, onChange }: HouseRulesProps) {
   const id = useId();
   const [scoreDraft, setScoreDraft] = useState<string | null>(null);
-
-  const formatOptions: Option<GameFormat>[] = [
-    { value: "pairs", label: "Em duplas" },
-    {
-      value: "solo",
-      label: "Individual",
-      disabled: blockedFormats.includes("solo"),
-      title: blockedFormats.includes("solo")
-        ? "Para jogar individual, deixe no máximo 1 jogador em cada time."
-        : undefined,
-    },
-  ];
 
   function commitScore(raw: string) {
     setScoreDraft(null);
@@ -89,22 +75,6 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
 
       <div className="mt-10 flex flex-col gap-[51px]">
         <RuleRow
-          labelId={`${id}-format`}
-          hintId={`${id}-format-hint`}
-          label="Formato"
-          hint={`${maxPlayersFor(rules.format)} jogadores`}
-        >
-          <OptionGroup
-            labelledBy={`${id}-format`}
-            describedBy={`${id}-format-hint`}
-            value={rules.format}
-            options={formatOptions}
-            disabled={!editable}
-            onChange={(format) => onChange({ ...rules, format })}
-          />
-        </RuleRow>
-
-        <RuleRow
           labelId={`${id}-score`}
           hintId={`${id}-score-hint`}
           label={<label htmlFor={`${id}-score-input`}>Pontos para vencer</label>}
@@ -118,7 +88,6 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
               min={TARGET_SCORE_MIN}
               max={TARGET_SCORE_MAX}
               step={1}
-              readOnly={!editable}
               aria-describedby={`${id}-score-hint`}
               value={scoreDraft ?? String(rules.targetScore)}
               onChange={(event) => setScoreDraft(event.target.value)}
@@ -126,7 +95,7 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
               onKeyDown={(event) => {
                 if (event.key === "Enter") commitScore(event.currentTarget.value);
               }}
-              className="w-full min-w-0 [appearance:textfield] bg-transparent text-[21px] font-semibold text-cream outline-none read-only:cursor-default [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="w-full min-w-0 [appearance:textfield] bg-transparent text-[21px] font-semibold text-cream outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
             <span aria-hidden className="shrink-0 text-xs text-sage">
               pontos
@@ -145,15 +114,10 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
             describedBy={`${id}-time-hint`}
             value={rules.turnTime}
             options={TURN_TIME_OPTIONS}
-            disabled={!editable}
             onChange={(turnTime) => onChange({ ...rules, turnTime })}
           />
         </RuleRow>
       </div>
-
-      {!editable && (
-        <p className="mt-[35px] text-[11px] text-sage">Só o anfitrião pode alterar as regras.</p>
-      )}
     </section>
   );
 }

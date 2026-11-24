@@ -4,7 +4,6 @@ import { useRef, useState, type PointerEvent } from "react";
 import { BOT_LEVEL_LABELS, BOT_LEVELS, DEFAULT_BOT_LEVEL, type BotLevel } from "@/lib/game/bot";
 import {
   canAddBot,
-  canChangeFormat,
   canMovePlayer,
   canRemovePlayer,
   describePlayerChanges,
@@ -26,6 +25,7 @@ import { HouseRules } from "./house-rules";
 import { InviteCard } from "./invite-card";
 import { PlayerCard, type PlayerAction } from "./player-card";
 import { RoomHeader } from "./room-header";
+import { RulesSummary } from "./rules-summary";
 import { StartBar } from "./start-bar";
 import { TeamSlot } from "./team-slot";
 
@@ -180,9 +180,6 @@ export function WaitingRoom({
   }
 
   const draggedPlayer = drag ? players.find((player) => player.userId === drag.userId) : undefined;
-  const blockedFormats = (["pairs", "solo"] as const).filter(
-    (format) => format !== rules.format && !canChangeFormat(players, format),
-  );
 
   return (
     <div className="relative mx-auto flex w-full max-w-[1364px] flex-1 flex-col px-6 pt-6 pb-10 sm:px-11 sm:pt-9 sm:pb-[60px]">
@@ -272,12 +269,11 @@ export function WaitingRoom({
           </section>
 
           <div className="lg:w-[440px]">
-            <HouseRules
-              rules={rules}
-              editable={isHost}
-              blockedFormats={blockedFormats}
-              onChange={onRulesChange}
-            />
+            {isHost ? (
+              <HouseRules rules={rules} onChange={onRulesChange} />
+            ) : (
+              <RulesSummary rules={rules} />
+            )}
           </div>
         </div>
 

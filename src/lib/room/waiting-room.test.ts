@@ -6,9 +6,11 @@ import {
   clampTargetScore,
   DEFAULT_RULES,
   describePlayerChanges,
+  describeRules,
   getStartStatus,
   hasFreeSeat,
   inviteUrl,
+  isRematchReady,
   movePlayerToTeam,
   playersOfTeam,
   removePlayer,
@@ -117,12 +119,18 @@ describe("getStartStatus", () => {
 
   it("com a mesa completa, espera todos ficarem prontos", () => {
     const full = [host, rafa, marina, player("joao", 1, 3, { isReady: true })];
+    // O anfitrião não marca "Estou pronto": conta como pronto.
     expect(getStartStatus(room(full), "host")).toMatchObject({
       canStart: false,
-      reason: "Aguardando 3 jogadores ficarem prontos",
+      reason: "Aguardando 2 jogadores ficarem prontos",
     });
     const almost = full.map((p) => ({ ...p, isReady: p.userId !== "rafa" }));
     expect(getStartStatus(room(almost), "host").reason).toBe("Aguardando 1 jogador ficar pronto");
+  });
+
+  it("libera o início sem o anfitrião marcar pronto", () => {
+    const others = [rafa, marina, player("joao", 1, 3)].map((p) => ({ ...p, isReady: true }));
+    expect(getStartStatus(room([host, ...others]), "host").canStart).toBe(true);
   });
 
   it("libera o início quando todos estão prontos", () => {
@@ -134,6 +142,29 @@ describe("getStartStatus", () => {
   it("no individual, bastam 2 jogadores", () => {
     const players = [host, marina].map((p) => ({ ...p, isReady: true }));
     expect(getStartStatus(room(players, { ...DEFAULT_RULES, format: "solo" }), "host").canStart).toBe(true);
+  });
+});
+
+describe("isRematchReady", () => {
+  const others = [rafa, marina, player("joao", 1, 3)].map((p) => ({ ...p, isReady: true }));
+
+  it("na revanche, o anfitrião também precisa pedir para jogar de novo", () => {
+    expect(isRematchReady(room([host, ...others]))).toBe(false);
+    expect(isRematchReady(room([{ ...host, isReady: true }, ...others]))).toBe(true);
+  });
+
+  it("exige a mesa completa", () => {
+    expect(isRematchReady(room([{ ...host, isReady: true }, ...others.slice(0, 2)]))).toBe(false);
+  });
+});
+
+describe("describeRules", () => {
+  it("resume pontos e tempo por jogada", () => {
+    expect(describeRules(DEFAULT_RULES)).toEqual(["4 pontos para vencer", "30 s por jogada"]);
+    expect(describeRules({ ...DEFAULT_RULES, targetScore: 1, turnTime: null })).toEqual([
+      "1 ponto para vencer",
+      "Tempo livre",
+    ]);
   });
 });
 

@@ -13,6 +13,7 @@ import {
   clampTargetScore,
   freeSeats,
   getStartStatus,
+  isRematchReady,
   movePlayerToTeam,
   reseatPlayers,
   type HouseRules,
@@ -223,7 +224,10 @@ export async function setBotLevel(
   });
 }
 
-/** O anfitrião muda as regras da casa (formato, pontos e tempo por jogada). */
+/**
+ * O anfitrião muda as regras da casa (pontos e tempo por jogada). A partida é sempre em
+ * duplas: o formato pedido é ignorado e a mesa fica (ou volta a ser) de 4 jogadores.
+ */
 export async function updateRules(code: string, rules: HouseRules): Promise<RoomActionResult> {
   return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
     if (viewerId !== room.hostId) {
@@ -231,7 +235,7 @@ export async function updateRules(code: string, rules: HouseRules): Promise<Room
     }
 
     const next: HouseRules = {
-      format: rules.format === "solo" ? "solo" : "pairs",
+      format: "pairs",
       targetScore: clampTargetScore(rules.targetScore),
       turnTime: rules.turnTime === 60 ? 60 : rules.turnTime === null ? null : 30,
     };
@@ -263,7 +267,8 @@ export async function updateRules(code: string, rules: HouseRules): Promise<Room
 }
 
 /**
- * O anfitrião começa a partida: só em duplas, com a mesa completa e todos prontos.
+ * O anfitrião começa a partida: só em duplas, com a mesa completa e todos prontos. O
+ * anfitrião não marca "Estou pronto": pedir o início já é o pronto dele.
  *
  * As peças são embaralhadas aqui no servidor, com aleatoriedade criptográfica, e gravadas
  * por `start_match()`, que trava a mesa e cria partida, rodada e mãos de uma vez. Se dois
@@ -279,6 +284,10 @@ export async function startMatch(code: string): Promise<RoomActionResult> {
     }
     const status = getStartStatus(room, viewerId);
     if (!status.canStart) throw new RoomActionError(`Ainda não dá para começar: ${status.reason}.`);
+
+    // `start_match()` confere o pronto de todos no banco, então grava o do anfitrião antes.
+    const error = await updatePlayerRow(admin, roomId, viewerId, { is_ready: true });
+    if (error) throw error;
 
     await dealAndStart(admin, roomId, viewerId);
   });
@@ -328,7 +337,7 @@ export async function playAgain(code: string): Promise<RoomActionResult> {
 
     const view = await currentView(admin, code);
     if (view.kind !== "waiting" || view.room.rules.format !== "pairs") return;
-    if (!getStartStatus(view.room, view.room.hostId).canStart) return;
+    if (!isRematchReady(view.room)) return;
 
     await dealAndStart(admin, roomId, view.room.hostId);
   });

@@ -156,18 +156,11 @@ describe("ações da sala de espera", () => {
     });
   });
 
-  it("updateRules recusa formato em que os jogadores não cabem", async () => {
+  it("updateRules mantém a mesa sempre em duplas", async () => {
     const result = await updateRules("K7P4XM", { format: "solo", targetScore: 4, turnTime: 30 });
-    expect(result.error).toMatch(/não cabem/);
-    expect(calls).toHaveLength(0);
-  });
-
-  it("updateRules reacomoda os jogadores ao passar para o individual", async () => {
-    loadRoomView.mockResolvedValue(waiting("host", [player("host", 2), player("rafa", 3)]));
-    await updateRules("K7P4XM", { format: "solo", targetScore: 4, turnTime: 30 });
-
-    expect(updatesTo("room_players").map((c) => c.payload)).toEqual([{ seat: 0 }, { seat: 1 }]);
-    expect(updatesTo("rooms")[0].payload).toMatchObject({ max_players: 2 });
+    expect(result.error).toBeUndefined();
+    expect(updatesTo("room_players")).toHaveLength(0);
+    expect(updatesTo("rooms")[0].payload).toMatchObject({ max_players: 4 });
   });
 
   it("updateRules só vale para o anfitrião", async () => {
@@ -208,7 +201,23 @@ describe("ações da sala de espera", () => {
     expect(new Set(tiles).size).toBe(28);
     expect(hands.every((hand) => hand.filter(([a, b]) => a === b).length <= 5)).toBe(true);
     expect(tiles.slice(args.p_starting_seat * 7, args.p_starting_seat * 7 + 7)).toContain("6|6");
-    expect(calls).toHaveLength(0);
+  });
+
+  it("startMatch vale como o pronto do anfitrião", async () => {
+    const hostNotReady = fullReady.map((p) => (p.userId === "host" ? { ...p, isReady: false } : p));
+    loadRoomView.mockResolvedValue(waiting("host", hostNotReady));
+    rpc.mockResolvedValue({ data: [{ status: "started" }], error: null });
+
+    const result = await startMatch("K7P4XM");
+
+    expect(result.error).toBeUndefined();
+    expect(updatesTo("room_players")).toEqual([
+      expect.objectContaining({
+        payload: { is_ready: true },
+        filters: expect.arrayContaining([["eq", "user_id", "host"]]),
+      }),
+    ]);
+    expect(rpc).toHaveBeenCalledWith("start_match", expect.objectContaining({ p_user_id: "host" }));
   });
 
   it("startMatch usa aleatoriedade criptográfica", async () => {
@@ -263,6 +272,16 @@ describe("ações da sala de espera", () => {
       payload: { is_ready: true },
       filters: expect.arrayContaining([["eq", "user_id", "lu"]]),
     });
+    expect(rpc).not.toHaveBeenCalledWith("start_match", expect.anything());
+  });
+
+  it("playAgain não começa sem o anfitrião pedir a revanche", async () => {
+    sessionUserId.mockResolvedValue("bia");
+    const hostNotReady = fullReady.map((p) => (p.userId === "host" ? { ...p, isReady: false } : p));
+    loadRoomView.mockResolvedValue(waiting("bia", hostNotReady));
+
+    await playAgain("K7P4XM");
+
     expect(rpc).not.toHaveBeenCalledWith("start_match", expect.anything());
   });
 
