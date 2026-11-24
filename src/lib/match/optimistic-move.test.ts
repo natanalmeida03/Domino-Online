@@ -69,6 +69,19 @@ describe("applyOptimisticMove", () => {
     expect(next!.recentMoves.map((move) => move.id)).toEqual([-2, 1, 2, 3, 4]);
   });
 
+  it("na saída livre, o parceiro de quem bateu também pode abrir", () => {
+    const data = makeRound({ board: { tiles: [], openingTile: null }, currentSeat: 2, startingSeat: 2, moveCount: 0 });
+    const next = applyOptimisticMove(data, 0, { type: "play", tile: [2, 2], side: "right" }, NOW);
+    expect(next!.round.board.tiles).toEqual([[2, 2]]);
+    expect(next!.round.startingSeat).toBe(0);
+    expect(next!.round.currentSeat).toBe(1);
+    // Os adversários não podem.
+    expect(applyOptimisticMove(data, 1, { type: "play", tile: [2, 2], side: "right" }, NOW)).toBeNull();
+    // Com a saída obrigatória do 6|6, só quem está na vez.
+    const opening = makeRound({ board: { tiles: [], openingTile: [6, 6] }, currentSeat: 2, moveCount: 0 });
+    expect(applyOptimisticMove(opening, 0, { type: "play", tile: [6, 3], side: "right" }, NOW)).toBeNull();
+  });
+
   it("não aplica jogadas que o servidor recusaria", () => {
     const play = { type: "play" as const, tile: [6, 3] as Tile, side: "right" as const };
     expect(applyOptimisticMove(makeRound({ currentSeat: 1 }), 0, play, NOW)).toBeNull();

@@ -47,3 +47,8 @@ export function teamOf(seat: Seat): Team {
 export function nextSeat(seat: Seat): Seat {
   return ((seat + 1) % PLAYER_COUNT) as Seat;
 }
+
+/** Parceiro de dupla, sentado em frente: 0 e 2, 1 e 3. */
+export function partnerOf(seat: Seat): Seat {
+  return ((seat + 2) % PLAYER_COUNT) as Seat;
+}

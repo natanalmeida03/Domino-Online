@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRng, dealValid } from "./deal";
-import { applyMove, createRound, dealRound, findStartingSeat, isRoundOver } from "./round";
+import {
+  applyMove,
+  createRound,
+  dealRound,
+  findStartingSeat,
+  isOpenStart,
+  isRoundOver,
+  seatsToPlay,
+} from "./round";
 import { DOUBLE_SIX, sameTile } from "./tiles";
 import type { Hand, PlayMove, RoundState, Seat, Tile } from "./types";
 
@@ -58,6 +66,39 @@ describe("início da rodada", () => {
     const state = createRound(hands, 0);
     expect(state.currentSeat).toBe(0);
     expectOk(applyMove(state, { type: "play", seat: 0, tile: [2, 3], side: "right" }));
+  });
+
+  it("com vencedor anterior, o parceiro dele também pode sair", () => {
+    const state = createRound(hands, 1);
+    expect(isOpenStart(state.board)).toBe(true);
+    expect(seatsToPlay(state)).toEqual([1, 3]);
+
+    const next = expectOk(applyMove(state, { type: "play", seat: 3, tile: [0, 5], side: "right" }));
+    expect(next.startingSeat).toBe(3);
+    expect(next.currentSeat).toBe(0);
+    expect(next.hands[3]).toHaveLength(6);
+    // Depois da saída, só quem está na vez joga.
+    expect(seatsToPlay(next)).toEqual([0]);
+  });
+
+  it("na saída livre, os adversários continuam sem poder jogar", () => {
+    const state = createRound(hands, 1);
+    for (const seat of [0, 2] as const) {
+      expect(applyMove(state, { type: "play", seat, tile: hands[seat][0], side: "left" })).toEqual({
+        ok: false,
+        error: "not_your_turn",
+      });
+    }
+  });
+
+  it("na primeira rodada e depois de um trancado, só quem tem o 6|6 sai", () => {
+    const state = createRound(hands);
+    expect(isOpenStart(state.board)).toBe(false);
+    expect(seatsToPlay(state)).toEqual([2]);
+    expect(applyMove(state, { type: "play", seat: 0, tile: [6, 6], side: "left" })).toEqual({
+      ok: false,
+      error: "not_your_turn",
+    });
   });
 
   it("funciona com uma distribuição embaralhada", () => {
