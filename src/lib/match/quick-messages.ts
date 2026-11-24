@@ -10,7 +10,8 @@ export type QuickMessage = { id: string; text: string };
 export const QUICK_MESSAGES = [
   { id: "hello", text: "Olá!" },
   { id: "good-luck", text: "Boa sorte!" },
-  { id: "nice-play", text: "Boa jogada!" },
+  { id: "you-start", text: "Pode começar!" },
+  { id: "i-start", text: "Eu começo!" },
   { id: "go-partner", text: "Vamos lá, parceiro!" },
   { id: "think", text: "Hmm, deixa eu pensar..." },
   { id: "hurry", text: "Anda logo!" },

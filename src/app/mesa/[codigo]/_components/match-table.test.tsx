@@ -95,9 +95,9 @@ describe("MatchTable", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mensagens" }));
     const menu = screen.getByRole("menu", { name: "Mensagens" });
     expect(within(menu).getAllByRole("menuitem").length).toBeGreaterThan(3);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Boa jogada!" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Pode começar!" }));
 
-    expect(onSendMessage).toHaveBeenCalledWith("nice-play");
+    expect(onSendMessage).toHaveBeenCalledWith("you-start");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
