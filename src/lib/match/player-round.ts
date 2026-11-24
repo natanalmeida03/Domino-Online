@@ -95,6 +95,9 @@ type MatchRow = Pick<
 const ROUND_COLUMNS =
   "id, match_id, number, status, board, starting_seat, current_seat, tile_counts, move_count, turn_started_at, end_reason, domino_type, winner_team, winner_seat, points, multiplier, final_hands";
 
+const MATCH_WITH_ROUNDS =
+  `id, status, team0_score, team1_score, winner_team, forfeit_seat, rounds(${ROUND_COLUMNS})` as const;
+
 /** Quantas jogadas recentes carregar: bastam para o registro e para os passes desde a última peça. */
 const RECENT_MOVES = 5;
 
@@ -186,6 +189,9 @@ export function toRecentMove(row: MoveRow): RecentMove {
 /**
  * Rodada mais recente da partida mais recente da mesa, com a mão do jogador.
  * Devolve `null` enquanto a mesa não tem partida.
+ *
+ * Duas idas ao banco: a partida já vem com as duas últimas rodadas embutidas, e a mão e as
+ * jogadas recentes (que só dependem da rodada) são lidas em paralelo.
  */
 export async function loadPlayerRound(
   supabase: SupabaseClient<Database>,
@@ -194,40 +200,38 @@ export async function loadPlayerRound(
 ): Promise<PlayerRound | null> {
   const { data: match, error: matchError } = await supabase
     .from("matches")
-    .select("id, status, team0_score, team1_score, winner_team, forfeit_seat")
+    .select(MATCH_WITH_ROUNDS)
     .eq("room_id", roomId)
     .order("created_at", { ascending: false })
+    // A rodada atual e a anterior (para o resumo de como ela terminou).
+    .order("number", { ascending: false, referencedTable: "rounds" })
+    .limit(2, { referencedTable: "rounds" })
     .limit(1)
     .maybeSingle();
   if (matchError) throw matchError;
   if (!match) return null;
 
-  // A rodada atual e a anterior (para o resumo de como ela terminou).
-  const { data: rounds, error: roundError } = await supabase
-    .from("rounds")
-    .select(ROUND_COLUMNS)
-    .eq("match_id", match.id)
-    .order("number", { ascending: false })
-    .limit(2);
-  if (roundError) throw roundError;
-  const [round, previous] = rounds ?? [];
+  const [round, previous] = match.rounds ?? [];
   if (!round) return null;
 
-  const { data: hand, error: handError } = await supabase
-    .from("hands")
-    .select("tiles")
-    .eq("round_id", round.id)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (handError) throw handError;
-
-  const { data: moves, error: movesError } = await supabase
-    .from("moves")
-    .select("id, seat, type, tile, side")
-    .eq("round_id", round.id)
-    .order("id", { ascending: false })
-    .limit(RECENT_MOVES);
-  if (movesError) throw movesError;
+  const [handResult, movesResult] = await Promise.all([
+    supabase
+      .from("hands")
+      .select("tiles")
+      .eq("round_id", round.id)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase
+      .from("moves")
+      .select("id, seat, type, tile, side")
+      .eq("round_id", round.id)
+      .order("id", { ascending: false })
+      .limit(RECENT_MOVES),
+  ]);
+  if (handResult.error) throw handResult.error;
+  if (movesResult.error) throw movesResult.error;
+  const hand = handResult.data;
+  const moves = movesResult.data;
 
   return {
     match: toPublicMatch(match),

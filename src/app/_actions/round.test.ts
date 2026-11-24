@@ -20,6 +20,13 @@ async function runAfterTasks() {
   for (const task of tasks) await task();
 }
 
+/** A rodada vem com a partida e a mesa embutidas, como no `select` com relações. */
+function singleRow(table: string): Row | null {
+  const row = single[table] ?? null;
+  if (table !== "rounds" || !row) return row;
+  return { ...row, matches: { ...single.matches, rooms: single.rooms } };
+}
+
 const admin = {
   rpc,
   from(table: string) {
@@ -29,7 +36,7 @@ const admin = {
       is: () => builder,
       not: () => builder,
       order: () => builder,
-      maybeSingle: async () => ({ data: single[table] ?? null, error: null }),
+      maybeSingle: async () => ({ data: singleRow(table), error: null }),
       then: (resolve: (value: unknown) => void) => resolve({ data: lists[table] ?? [], error: null }),
     };
     return builder;
