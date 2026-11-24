@@ -98,8 +98,25 @@ export function sidesFor(hand: Hand, board: Board, tile: Tile): Side[] {
   return sides;
 }
 
-/** Linha do registro das últimas jogadas: "Rafa jogou 6 e 3" ou "Bia passou". */
-export function describeMove(move: RecentMove, name: string): string {
-  if (move.type === "pass") return `${name} passou`;
-  return `${name} jogou ${move.tile[0]} e ${move.tile[1]}`;
+/** Valores da peça para leitores de tela, sem a palavra "Peça": "6 e 3". */
+export const tilePips = (tile: Tile) => `${tile[0]} e ${tile[1]}`;
+
+/** Lugar do parceiro: o que fica em frente. */
+export const partnerSeat = (seat: Seat) => ((seat + 2) % 4) as Seat;
+
+/** Linha do registro das últimas jogadas: o texto e, se foi jogada, a peça. */
+export type MoveLogLine = {
+  /** "Rafa jogou" (a peça vem depois, em imagem) ou "Bia passou". */
+  text: string;
+  /** Peça jogada, ou `null` no passe. */
+  tile: Tile | null;
+  /** A jogada é do parceiro de quem está vendo, para destacar. */
+  partner: boolean;
+};
+
+/** Linha do registro das últimas jogadas, do ponto de vista de quem está no lugar `viewerSeat`. */
+export function describeMove(move: RecentMove, name: string, viewerSeat: Seat): MoveLogLine {
+  const partner = move.seat === partnerSeat(viewerSeat);
+  if (move.type === "pass") return { text: `${name} passou`, tile: null, partner };
+  return { text: `${name} jogou`, tile: move.tile, partner };
 }

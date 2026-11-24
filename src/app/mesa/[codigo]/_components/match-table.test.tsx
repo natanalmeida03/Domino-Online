@@ -459,10 +459,13 @@ describe("MatchTable", () => {
     expect(screen.getByText("Bia passou.")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Bia, eles: 7 peças, passou" })).toHaveTextContent("Passou");
     const log = screen.getByRole("list", { name: "Últimas jogadas" });
-    expect(within(log).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Bia passou",
-      "Lu jogou 6 e 6",
-    ]);
+    const items = within(log).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Bia passou", "Lu jogou"]);
+    expect(within(items[0]).queryByRole("img")).toBeNull();
+    expect(within(items[1]).getByRole("img", { name: "6 e 6" })).toHaveAttribute("data-tile", "6-6");
+    // Lu é a parceira de Ana (quem está vendo): a linha dela fica em negrito.
+    expect(items[1]).toHaveClass("font-bold");
+    expect(items[0]).not.toHaveClass("font-bold");
     expect(screen.getByRole("status")).toHaveTextContent("É a sua vez.");
   });
 

@@ -16,6 +16,7 @@ import {
   sidesFor,
   tileLabel,
   tileName,
+  tilePips,
   type SeatPosition,
 } from "@/lib/match/match-view";
 import { dropIndex, moveItem, orderHand, parseHandOrder, sortHand } from "@/lib/match/hand-order";
@@ -461,11 +462,29 @@ export function MatchTable({
           </div>
           {recentMoves.length > 0 ? (
             <ol aria-label="Últimas jogadas" className="flex flex-col items-center gap-0.5 text-[13px] text-table-muted">
-              {recentMoves.slice(0, LOG_SIZE).map((move, index) => (
-                <li key={move.id} className={index === 0 ? "text-table-text" : "opacity-70"}>
-                  {describeMove(move, nameOf(move.seat))}
-                </li>
-              ))}
+              {recentMoves.slice(0, LOG_SIZE).map((move, index) => {
+                const line = describeMove(move, nameOf(move.seat), viewerSeat);
+                return (
+                  <li
+                    key={move.id}
+                    data-partner={line.partner || undefined}
+                    className={`flex items-center gap-1.5 ${index === 0 ? "text-table-text" : "opacity-70"} ${
+                      line.partner ? "font-bold" : ""
+                    }`}
+                  >
+                    {line.text}
+                    {line.tile ? (
+                      <DominoTile
+                        tile={line.tile}
+                        orientation="horizontal"
+                        size={11}
+                        variant={tileStyle}
+                        label={tilePips(line.tile)}
+                      />
+                    ) : null}
+                  </li>
+                );
+              })}
             </ol>
           ) : null}
         </section>
