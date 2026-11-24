@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import type { CancelMode } from "@/app/_actions/cancel-match";
 import type { SeatedPlayer } from "@/app/_actions/room-view";
 import { DominoTile } from "@/app/_components/domino-tile";
@@ -18,6 +18,7 @@ import {
   tileName,
   type SeatPosition,
 } from "@/lib/match/match-view";
+import { dropIndex, moveItem, orderHand, parseHandOrder, sortHand } from "@/lib/match/hand-order";
 import type { PlayerRound } from "@/lib/match/player-round";
 import type { TileStyle } from "@/lib/appearance/appearance";
 import type { QuickMessageId } from "@/lib/match/quick-messages";
@@ -27,6 +28,7 @@ import { ConfirmDialog } from "./confirm-dialog";
 import { QuickMessageMenu } from "./quick-message-menu";
 import { Scoreboard } from "./scoreboard";
 import { SeatPanel } from "./seat-panel";
+import { useHandOrder } from "./use-hand-order";
 
 type MatchTableProps = {
   data: PlayerRound;
@@ -68,7 +70,30 @@ const LOG_SIZE = 3;
 /** Quantos pixels o dedo (ou o mouse) anda antes de virar arraste, e não toque. */
 const DRAG_THRESHOLD = 6;
 
-type DropTarget = Side | "board" | null;
+/** Lugar entre as peças da mão: antes ou depois da peça `index`. */
+type HandSlot = { index: number; after: boolean };
+
+type DropTarget = Side | "board" | HandSlot | null;
+
+const isHandSlot = (target: DropTarget): target is HandSlot => typeof target === "object" && target !== null;
+
+/** Antes ou depois da peça da mão, pela metade em que está o ponteiro. */
+function slotOf(item: HTMLElement, x: number): HandSlot {
+  const rect = item.getBoundingClientRect();
+  return { index: Number(item.dataset.handIndex), after: x > rect.left + rect.width / 2 };
+}
+
+/** Peça da mão mais perto do ponteiro, quando ele está no vão entre elas. */
+function nearestSlot(list: Element, x: number, y: number, dragged: Element | null): HandSlot | null {
+  let best: { item: HTMLElement; distance: number } | null = null;
+  for (const item of list.querySelectorAll<HTMLElement>("[data-hand-index]")) {
+    if (dragged && item.contains(dragged)) continue;
+    const rect = item.getBoundingClientRect();
+    const distance = Math.hypot(x - (rect.left + rect.width / 2), y - (rect.top + rect.height / 2));
+    if (!best || distance < best.distance) best = { item, distance };
+  }
+  return best ? slotOf(best.item, x) : null;
+}
 
 type DragState = {
   tile: Tile;
@@ -82,7 +107,7 @@ type DragState = {
   over: DropTarget;
 };
 
-/** Encaixe ou mesa sob o ponteiro, ignorando a própria peça arrastada. */
+/** Encaixe, mesa ou lugar na mão sob o ponteiro, ignorando a própria peça arrastada. */
 function dropTargetAt(x: number, y: number, dragged: Element | null): DropTarget {
   const elements = document.elementsFromPoint?.(x, y) ?? [];
   for (const element of elements) {
@@ -90,6 +115,10 @@ function dropTargetAt(x: number, y: number, dragged: Element | null): DropTarget
     const slot = element.closest<HTMLElement>("[data-end]");
     if (slot) return slot.dataset.end as Side;
     if (element.closest("[data-board]")) return "board";
+    const item = element.closest<HTMLElement>("[data-hand-index]");
+    if (item) return slotOf(item, x);
+    const list = element.closest("[data-hand]");
+    if (list) return nearestSlot(list, x, y, dragged);
   }
   return null;
 }
@@ -108,7 +137,8 @@ const AREA: Readonly<Record<Exclude<SeatPosition, "bottom">, string>> = {
  * em frente, os adversários dos lados e a mão do jogador embaixo, com as jogadas possíveis
  * destacadas. Com a peça na mão (arrastada ou à espera da ponta), a mesa mostra encaixes
  * tracejados onde ela pode entrar. Joga-se clicando na peça (e no encaixe, se ela couber nas
- * duas pontas), arrastando a peça para a mesa ou só pelo teclado.
+ * duas pontas), arrastando a peça para a mesa ou só pelo teclado. Soltar a peça entre as outras
+ * da mão (ou Shift com as setas) muda a ordem dela, só neste navegador.
  */
 export function MatchTable({
   data,
@@ -141,6 +171,12 @@ export function MatchTable({
   // Depois de soltar a peça arrastada, o navegador ainda dispara um clique nela: ignora.
   const skipClick = useRef(false);
   const dragging = drag?.active ? drag.tile : null;
+  const [savedOrder, saveOrder] = useHandOrder(round.id);
+  // A mão na ordem escolhida pelo jogador; `hand` segue na ordem do servidor para as regras.
+  const tiles = useMemo(() => (hand ? orderHand(hand, parseHandOrder(savedOrder)) : null), [hand, savedOrder]);
+  const [orderAnnouncement, setOrderAnnouncement] = useState("");
+  // Peça a focar de novo depois de mudar de lugar pelo teclado (o React move o nó e o foco se perde).
+  const refocus = useRef<string | null>(null);
 
   const nameOf = (seat: Seat) => seatName(players, viewerId, seat);
   const viewerSeat = (players.find((p) => p.userId === viewerId)?.seat ?? 0) as Seat;
@@ -160,10 +196,34 @@ export function MatchTable({
   // Peça "na mão" do jogador: a arrastada ou a que espera a escolha da ponta.
   const heldTile = dragging ?? activeChoice;
   const targets = dragging ? dragSides : choiceSides;
+  // A mesa só reage à peça arrastada se ela puder ser jogada agora.
+  const canDropOnBoard = myTurn && !pending && dragSides.length > 0;
+  const over = drag?.active ? drag.over : null;
+  const boardOver = canDropOnBoard && !isHandSlot(over) ? over : null;
+  const handOver = isHandSlot(over) ? over : null;
 
   useEffect(() => {
     if (activeChoice) firstSide.current?.focus();
   }, [activeChoice]);
+
+  useEffect(() => {
+    if (!refocus.current || !handList.current) return;
+    handList.current.querySelector<HTMLButtonElement>(`[data-tile="${refocus.current}"]`)?.focus();
+    refocus.current = null;
+  }, [tiles]);
+
+  /** Muda a peça `from` da mão para a posição `to` e anuncia aos leitores de tela. */
+  function reorder(from: number, to: number) {
+    if (!tiles || from === to || to < 0 || to >= tiles.length) return;
+    saveOrder(moveItem(tiles, from, to));
+    setOrderAnnouncement(`${tileName(tiles[from])} na posição ${to + 1} de ${tiles.length}.`);
+  }
+
+  function organize() {
+    if (!tiles) return;
+    saveOrder(sortHand(tiles));
+    setOrderAnnouncement("Mão organizada: buchas juntas e as outras peças pelo número.");
+  }
 
   function choose(tile: Tile) {
     if (!hand || !myTurn || pending) return;
@@ -228,10 +288,15 @@ export function MatchTable({
     skipClick.current = true;
     if (event.type !== "pointerup") return;
     const target = dropTargetAt(event.clientX, event.clientY, event.currentTarget);
-    if (target !== null) dropOnBoard(drag.tile, target === "board" ? null : target);
+    if (isHandSlot(target)) {
+      const from = tiles?.findIndex((tile) => sameTile(tile, drag.tile)) ?? -1;
+      if (from >= 0) reorder(from, dropIndex(from, target.index, target.after));
+    } else if (target !== null) {
+      dropOnBoard(drag.tile, target === "board" ? null : target);
+    }
   }
 
-  /** Setas para andar pelas peças da mão. */
+  /** Setas para andar pelas peças da mão; com Shift, a peça focada muda de lugar. */
   function moveFocus(event: KeyboardEvent<HTMLUListElement>) {
     const keys: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
     if (event.key === "Escape") {
@@ -244,6 +309,11 @@ export function MatchTable({
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (current < 0) return;
     event.preventDefault();
+    if (event.shiftKey) {
+      refocus.current = buttons[current].dataset.tile ?? null;
+      reorder(current, current + step);
+      return;
+    }
     buttons[(current + step + buttons.length) % buttons.length].focus();
   }
 
@@ -375,8 +445,8 @@ export function MatchTable({
               tile={myTurn && !pending ? heldTile : null}
               targets={myTurn && !pending ? targets : []}
               onPickSide={(side) => heldTile && play(heldTile, side)}
-              dragging={dragging !== null}
-              over={drag?.active ? drag.over : null}
+              dragging={canDropOnBoard}
+              over={boardOver}
               tileStyle={tileStyle}
             />
           </div>
@@ -394,9 +464,21 @@ export function MatchTable({
 
       <section aria-labelledby="hand-title" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="hand-title" className="text-[14px] font-semibold text-table-text">
-            Sua mão
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id="hand-title" className="text-[14px] font-semibold text-table-text">
+              Sua mão
+            </h2>
+            {tiles && tiles.length > 1 ? (
+              <button
+                type="button"
+                onClick={organize}
+                title="Buchas juntas e as outras peças pelo número"
+                className={`h-8 rounded-md border border-table-text/25 px-2.5 text-[13px] text-table-text transition hover:border-table-text/50 ${focusRing}`}
+              >
+                Organizar
+              </button>
+            ) : null}
+          </div>
           <SeatPanel
             name="Você"
             team={viewerTeam}
@@ -413,27 +495,48 @@ export function MatchTable({
           />
         </div>
 
-        {hand ? (
+        <p id="hand-hint" className="sr-only">
+          Para mudar a ordem, arraste a peça entre as outras ou use Shift com as setas.
+        </p>
+        <p aria-live="polite" className="sr-only">
+          {orderAnnouncement}
+        </p>
+
+        {hand && tiles ? (
           <ul
             ref={handList}
+            data-hand
             onKeyDown={moveFocus}
             aria-label={`${hand.length} ${hand.length === 1 ? "peça" : "peças"}`}
+            aria-describedby="hand-hint"
             // Sem seleção de texto nem menu de toque longo ao segurar as peças no celular.
             className="flex flex-wrap justify-center gap-1.5 pt-2 select-none [-webkit-touch-callout:none] sm:gap-2"
           >
-            {hand.map((tile) => {
+            {tiles.map((tile, index) => {
               const playable = myTurn && !pending && sidesFor(hand, round.board, tile).length > 0;
               const selected = activeChoice !== null && sameTile(activeChoice, tile);
               const held = drag !== null && drag.active && sameTile(drag.tile, tile);
+              const marker = !held && handOver?.index === index ? (handOver.after ? "after" : "before") : null;
               return (
-                <li key={tileLabel(tile)}>
+                <li key={tileLabel(tile)} data-hand-index={index} className="relative">
+                  {/* Onde a peça arrastada vai entrar na mão. */}
+                  {marker ? (
+                    <span
+                      aria-hidden
+                      className={`absolute top-1 bottom-0 z-10 w-1 rounded-full bg-mustard ${
+                        marker === "after" ? "-right-[5px]" : "-left-[5px]"
+                      }`}
+                    />
+                  ) : null}
                   <button
                     type="button"
+                    data-tile={tileLabel(tile)}
                     aria-label={tileName(tile)}
                     aria-disabled={!playable}
                     aria-pressed={selected}
                     title={playable ? undefined : "Não dá para jogar esta peça agora"}
-                    onPointerDown={playable ? (event) => handlePointerDown(tile, event) : undefined}
+                    // Toda peça pode ser arrastada para mudar de lugar na mão; só as jogáveis entram na mesa.
+                    onPointerDown={(event) => handlePointerDown(tile, event)}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerEnd}
                     onPointerCancel={handlePointerEnd}
@@ -449,13 +552,15 @@ export function MatchTable({
                         ? { transform: `translate(${drag.dx}px, ${drag.dy}px)`, transition: "none" }
                         : undefined
                     }
-                    // `touch-none` nas peças jogáveis: o dedo arrasta a peça em vez de rolar a página.
-                    className={`block rounded-[6px] transition ${focusRing} ${
+                    // `touch-none`: o dedo arrasta a peça em vez de rolar a página.
+                    className={`block cursor-grab touch-none rounded-[6px] transition ${focusRing} ${
                       playable
-                        ? `cursor-grab touch-none drop-shadow-[0_0_6px_rgb(226_182_100/0.7)] hover:-translate-y-2 ${
+                        ? `drop-shadow-[0_0_6px_rgb(226_182_100/0.7)] hover:-translate-y-2 ${
                             selected ? "-translate-y-3" : "-translate-y-1"
                           }`
-                        : `cursor-not-allowed ${myTurn ? "opacity-45" : "opacity-80"}`
+                        : myTurn
+                          ? "opacity-45"
+                          : "opacity-80"
                     } ${held ? "relative z-20 cursor-grabbing" : ""}`}
                   >
                     <DominoTile

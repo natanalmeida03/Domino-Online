@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlayerRound, PublicRound } from "@/lib/match/player-round";
 import { MatchResult } from "./match-result";
 import { MatchTable } from "./match-table";
@@ -65,6 +65,9 @@ function renderTable(overrides: Partial<Parameters<typeof MatchTable>[0]> = {}) 
 }
 
 describe("MatchTable", () => {
+  // A ordem da mão fica na `sessionStorage`, por rodada: cada teste começa na ordem padrão.
+  afterEach(() => sessionStorage.clear());
+
   it("desenha a mão e a mesa no estilo de pedra escolhido", () => {
     renderTable({
       tileStyle: "wood",
@@ -368,6 +371,78 @@ describe("MatchTable", () => {
     fireEvent.pointerUp(tile, { pointerId: 1, clientX: 200, clientY: 300 });
     expect(onPlay).not.toHaveBeenCalled();
     expect(tile.style.transform).toBe("");
+  });
+
+  const handLabels = () =>
+    within(screen.getByRole("list", { name: /peças?$/ }))
+      .getAllByRole("button")
+      .map((tile) => tile.getAttribute("aria-label"));
+
+  it("reorganiza a mão ao soltar a peça entre as outras, mesmo fora da vez", () => {
+    const { onPlay } = renderTable();
+    // Solta a 0|1 sobre a 3|5: o jsdom não tem layout, então ela entra depois dela.
+    pointAt(() => screen.getByRole("button", { name: "Peça 3 e 5" }));
+    const tile = screen.getByRole("button", { name: "Peça 0 e 1" });
+    fireEvent.pointerDown(tile, { button: 0, pointerId: 1, clientX: 10, clientY: 300 });
+    fireEvent.pointerMove(tile, { pointerId: 1, clientX: 120, clientY: 300 });
+    fireEvent.pointerUp(tile, { pointerId: 1, clientX: 120, clientY: 300 });
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(handLabels()).toEqual(["Peça 2 e 2", "Peça 3 e 5", "Peça 0 e 1"]);
+    expect(screen.getByText("Peça 0 e 1 na posição 3 de 3.")).toBeInTheDocument();
+  });
+
+  it("muda a peça focada de lugar com Shift e as setas, sem perder o foco", () => {
+    renderTable();
+    const first = screen.getByRole("button", { name: "Peça 0 e 1" });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight", shiftKey: true });
+    expect(handLabels()).toEqual(["Peça 2 e 2", "Peça 0 e 1", "Peça 3 e 5"]);
+    expect(screen.getByRole("button", { name: "Peça 0 e 1" })).toHaveFocus();
+    expect(screen.getByText("Peça 0 e 1 na posição 2 de 3.")).toBeInTheDocument();
+
+    // Nas pontas da mão, a peça não dá a volta.
+    const edge = screen.getByRole("button", { name: "Peça 2 e 2" });
+    edge.focus();
+    fireEvent.keyDown(edge, { key: "ArrowLeft", shiftKey: true });
+    expect(handLabels()).toEqual(["Peça 2 e 2", "Peça 0 e 1", "Peça 3 e 5"]);
+  });
+
+  it("organiza a mão com as buchas juntas e as outras pelo número", () => {
+    renderTable({ data: { ...data, hand: [[3, 5], [6, 6], [0, 1], [2, 2]] } });
+    fireEvent.click(screen.getByRole("button", { name: "Organizar" }));
+    expect(handLabels()).toEqual(["Peça 2 e 2", "Peça 6 e 6", "Peça 0 e 1", "Peça 3 e 5"]);
+  });
+
+  it("mantém a ordem escolhida depois de jogar e volta à ordem padrão na rodada seguinte", () => {
+    const view = { ...data, hand: [[0, 1], [2, 2], [3, 5]] as PlayerRound["hand"] };
+    const props = {
+      players,
+      viewerId: "host",
+      targetScore: 6,
+      secondsLeft: null,
+      pending: false,
+      error: null,
+      onPlay: vi.fn(),
+      onPass: vi.fn(),
+    };
+    const { rerender } = render(<MatchTable data={view} {...props} />);
+    const last = screen.getByRole("button", { name: "Peça 3 e 5" });
+    last.focus();
+    fireEvent.keyDown(last, { key: "ArrowLeft", shiftKey: true });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Peça 3 e 5" }), { key: "ArrowLeft", shiftKey: true });
+    expect(handLabels()).toEqual(["Peça 3 e 5", "Peça 0 e 1", "Peça 2 e 2"]);
+
+    // A 0|1 foi jogada: as outras seguem na ordem escolhida.
+    rerender(<MatchTable data={{ ...view, hand: [[2, 2], [3, 5]] }} {...props} />);
+    expect(handLabels()).toEqual(["Peça 3 e 5", "Peça 2 e 2"]);
+
+    rerender(
+      <MatchTable
+        data={{ ...view, round: { ...round, id: "r2", number: 2 }, hand: [[0, 1], [2, 2], [3, 5]] }}
+        {...props}
+      />,
+    );
+    expect(handLabels()).toEqual(["Peça 0 e 1", "Peça 2 e 2", "Peça 3 e 5"]);
   });
 
   it("avisa quem passou e mostra o registro das últimas jogadas", () => {
