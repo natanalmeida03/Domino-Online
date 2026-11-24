@@ -1,9 +1,11 @@
 "use client";
 
 import Image from "next/image";
+import { createPortal } from "react-dom";
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -14,6 +16,7 @@ import {
 import { BOT_LEVEL_LABELS } from "@/lib/game/bot";
 import { CheckIcon } from "@/app/_components/icons";
 import { TEAM_COLORS } from "@/app/_components/team-colors";
+import { placeMenu, type MenuPlacement } from "./menu-position";
 import type { RoomPlayer, Team } from "@/lib/room/waiting-room";
 
 export type PlayerAction = {
@@ -62,10 +65,36 @@ function PlayerMenu({ playerName, actions }: { playerName: string; actions: read
   const menuId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
+  const [placement, setPlacement] = useState<MenuPlacement | null>(null);
+
+  // O menu vai para um portal no <body> com posição fixa: assim abre por cima dos outros
+  // cartões e das áreas dos times, sem ficar preso no empilhamento do cartão.
+  useLayoutEffect(() => {
+    if (!open) return;
+    function updatePlacement() {
+      const button = buttonRef.current;
+      const menu = menuRef.current;
+      if (!button || !menu) return;
+      setPlacement(
+        placeMenu(
+          button.getBoundingClientRect(),
+          { width: menu.offsetWidth, height: menu.offsetHeight },
+          { width: window.innerWidth, height: window.innerHeight },
+        ),
+      );
+    }
+    updatePlacement();
+    window.addEventListener("resize", updatePlacement);
+    window.addEventListener("scroll", updatePlacement, true);
+    return () => {
+      window.removeEventListener("resize", updatePlacement);
+      window.removeEventListener("scroll", updatePlacement, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
 
     function handlePointerDown(event: globalThis.PointerEvent) {
       const target = event.target as Node;
@@ -98,7 +127,8 @@ function PlayerMenu({ playerName, actions }: { playerName: string; actions: read
       event.preventDefault();
       items[(index - 1 + items.length) % items.length]?.focus();
     } else if (event.key === "Tab") {
-      setOpen(false);
+      // O menu fica no fim do <body>: volta o foco ao botão para o Tab seguir do cartão.
+      close();
     }
   }
 
@@ -111,41 +141,53 @@ function PlayerMenu({ playerName, actions }: { playerName: string; actions: read
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          // Ao abrir, o menu fica escondido até ser medido e posicionado.
+          setPlacement(null);
+          setOpen((value) => !value);
+        }}
         className="flex size-9 items-center justify-center rounded-md text-lg leading-none text-sage transition-colors hover:bg-field hover:text-cream focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mustard"
       >
         <span aria-hidden>⋯</span>
       </button>
-      {open && (
-        <ul
-          ref={menuRef}
-          id={menuId}
-          role="menu"
-          aria-label={`Ações para ${playerName}`}
-          onKeyDown={handleMenuKeyDown}
-          className="absolute top-full right-0 z-30 mt-1 w-max min-w-[160px] rounded-lg border border-field-border-soft bg-field p-1 shadow-[0_8px_24px_rgb(0_0_0/0.35)]"
-        >
-          {actions.map((action) => (
-            <li key={action.label} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => {
-                  // Devolve o foco ao botão do menu antes da ação (ex.: abrir um modal).
-                  close();
-                  action.onSelect();
-                }}
-                className={`block w-full rounded-md px-3 py-2 text-left text-[13px] font-medium transition-colors hover:bg-felt-card focus-visible:bg-felt-card focus-visible:outline-none ${
-                  action.tone === "danger" ? "text-danger" : "text-cream"
-                }`}
-              >
-                {action.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {open &&
+        createPortal(
+          <ul
+            ref={menuRef}
+            id={menuId}
+            role="menu"
+            aria-label={`Ações para ${playerName}`}
+            data-side={placement?.side}
+            onKeyDown={handleMenuKeyDown}
+            style={
+              placement
+                ? { top: placement.top, left: placement.left }
+                : { top: 0, left: 0, visibility: "hidden" }
+            }
+            className="fixed z-50 w-max min-w-[160px] rounded-lg border border-field-border-soft bg-field p-1 shadow-[0_8px_24px_rgb(0_0_0/0.35)]"
+          >
+            {actions.map((action) => (
+              <li key={action.label} role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    // Devolve o foco ao botão do menu antes da ação (ex.: abrir um modal).
+                    close();
+                    action.onSelect();
+                  }}
+                  className={`block w-full rounded-md px-3 py-2 text-left text-[13px] font-medium transition-colors hover:bg-felt-card focus-visible:bg-felt-card focus-visible:outline-none ${
+                    action.tone === "danger" ? "text-danger" : "text-cream"
+                  }`}
+                >
+                  {action.label}
+                </button>
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }
