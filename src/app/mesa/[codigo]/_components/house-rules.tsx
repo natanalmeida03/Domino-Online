@@ -14,8 +14,6 @@ import { OptionGroup, type Option } from "./option-group";
 
 type HouseRulesProps = {
   rules: Rules;
-  /** Só o anfitrião altera as regras. */
-  editable: boolean;
   /** Formatos em que os jogadores sentados não cabem. */
   blockedFormats?: readonly GameFormat[];
   onChange: (rules: Rules) => void;
@@ -55,8 +53,11 @@ function RuleRow({
   );
 }
 
-/** "Regras da casa": formato, pontos para vencer e tempo por jogada. */
-export function HouseRules({ rules, editable, blockedFormats = [], onChange }: HouseRulesProps) {
+/**
+ * "Regras da casa" editáveis: formato, pontos para vencer e tempo por jogada. Só o anfitrião
+ * vê este bloco; os demais veem o resumo de `RulesSummary`.
+ */
+export function HouseRules({ rules, blockedFormats = [], onChange }: HouseRulesProps) {
   const id = useId();
   const [scoreDraft, setScoreDraft] = useState<string | null>(null);
 
@@ -99,7 +100,6 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
             describedBy={`${id}-format-hint`}
             value={rules.format}
             options={formatOptions}
-            disabled={!editable}
             onChange={(format) => onChange({ ...rules, format })}
           />
         </RuleRow>
@@ -118,7 +118,6 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
               min={TARGET_SCORE_MIN}
               max={TARGET_SCORE_MAX}
               step={1}
-              readOnly={!editable}
               aria-describedby={`${id}-score-hint`}
               value={scoreDraft ?? String(rules.targetScore)}
               onChange={(event) => setScoreDraft(event.target.value)}
@@ -126,7 +125,7 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
               onKeyDown={(event) => {
                 if (event.key === "Enter") commitScore(event.currentTarget.value);
               }}
-              className="w-full min-w-0 [appearance:textfield] bg-transparent text-[21px] font-semibold text-cream outline-none read-only:cursor-default [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="w-full min-w-0 [appearance:textfield] bg-transparent text-[21px] font-semibold text-cream outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
             <span aria-hidden className="shrink-0 text-xs text-sage">
               pontos
@@ -145,15 +144,10 @@ export function HouseRules({ rules, editable, blockedFormats = [], onChange }: H
             describedBy={`${id}-time-hint`}
             value={rules.turnTime}
             options={TURN_TIME_OPTIONS}
-            disabled={!editable}
             onChange={(turnTime) => onChange({ ...rules, turnTime })}
           />
         </RuleRow>
       </div>
-
-      {!editable && (
-        <p className="mt-[35px] text-[11px] text-sage">Só o anfitrião pode alterar as regras.</p>
-      )}
     </section>
   );
 }

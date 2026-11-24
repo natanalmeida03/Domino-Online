@@ -26,6 +26,7 @@ import { HouseRules } from "./house-rules";
 import { InviteCard } from "./invite-card";
 import { PlayerCard, type PlayerAction } from "./player-card";
 import { RoomHeader } from "./room-header";
+import { RulesSummary } from "./rules-summary";
 import { StartBar } from "./start-bar";
 import { TeamSlot } from "./team-slot";
 
@@ -272,12 +273,11 @@ export function WaitingRoom({
           </section>
 
           <div className="lg:w-[440px]">
-            <HouseRules
-              rules={rules}
-              editable={isHost}
-              blockedFormats={blockedFormats}
-              onChange={onRulesChange}
-            />
+            {isHost ? (
+              <HouseRules rules={rules} blockedFormats={blockedFormats} onChange={onRulesChange} />
+            ) : (
+              <RulesSummary rules={rules} />
+            )}
           </div>
         </div>
 

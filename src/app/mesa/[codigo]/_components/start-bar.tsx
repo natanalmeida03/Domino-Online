@@ -11,7 +11,10 @@ type StartBarProps = {
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cream";
 
-/** Rodapé: estado da mesa, "Estou pronto" e "Iniciar partida" (só o anfitrião). */
+/**
+ * Rodapé: estado da mesa, "Estou pronto" (só quem não é anfitrião) e "Iniciar partida" (só
+ * o anfitrião, para quem clicar em iniciar já é estar pronto).
+ */
 export function StartBar({ status, isHost, isReady, onToggleReady, onStart }: StartBarProps) {
   const reasonId = "start-reason";
 
@@ -28,18 +31,20 @@ export function StartBar({ status, isHost, isReady, onToggleReady, onStart }: St
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <button
-          type="button"
-          aria-pressed={isReady}
-          onClick={onToggleReady}
-          className={`h-[60px] shrink-0 rounded-[9px] border px-6 text-[17px] font-bold transition-colors sm:w-[200px] ${focusRing} ${
-            isReady
-              ? "border-mustard bg-mustard/15 text-mustard hover:bg-mustard/25"
-              : "border-field-border-soft bg-field text-cream hover:border-mustard"
-          }`}
-        >
-          {isReady ? "Não estou pronto" : "Estou pronto"}
-        </button>
+        {!isHost && (
+          <button
+            type="button"
+            aria-pressed={isReady}
+            onClick={onToggleReady}
+            className={`h-[60px] shrink-0 rounded-[9px] border px-6 text-[17px] font-bold transition-colors sm:w-[200px] ${focusRing} ${
+              isReady
+                ? "border-mustard bg-mustard/15 text-mustard hover:bg-mustard/25"
+                : "border-field-border-soft bg-field text-cream hover:border-mustard"
+            }`}
+          >
+            {isReady ? "Não estou pronto" : "Estou pronto"}
+          </button>
+        )}
 
         <div className="flex flex-col sm:w-[300px]">
           {isHost && (

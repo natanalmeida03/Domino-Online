@@ -155,14 +155,26 @@ describe("WaitingRoom", () => {
     expect(playersIn(2)).toEqual(["marina", "rafa"]);
   });
 
-  it("alterna o \"Estou pronto\" e mostra \"Pronto\" no cartão", () => {
-    render(<WaitingRoomDemo code="7K4P2" />);
-    const myCard = team(1).querySelector('[data-player="voce"]') as HTMLElement;
-    expect(within(myCard).queryByText("Pronto")).not.toBeInTheDocument();
+  it("o anfitrião não tem \"Estou pronto\": iniciar já é o pronto dele", () => {
+    renderRoom();
+    expect(screen.queryByRole("button", { name: /estou pronto/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Iniciar partida" })).toBeInTheDocument();
+  });
 
+  it("quem não é anfitrião alterna o \"Estou pronto\"", () => {
+    const props = renderRoom({ viewerId: "rafa" });
     fireEvent.click(screen.getByRole("button", { name: "Estou pronto" }));
+    expect(props.onToggleReady).toHaveBeenCalled();
+  });
 
-    expect(within(myCard).getByText("Pronto")).toBeInTheDocument();
+  it("mostra \"Não estou pronto\" e \"Pronto\" no cartão de quem já está pronto", () => {
+    const room = createSampleRoom("7K4P2");
+    renderRoom({
+      viewerId: "rafa",
+      room: { ...room, players: room.players.map((p) => ({ ...p, isReady: p.userId === "rafa" })) },
+    });
+    const card = team(1).querySelector('[data-player="rafa"]') as HTMLElement;
+    expect(within(card).getByText("Pronto")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Não estou pronto" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -204,7 +216,7 @@ describe("WaitingRoom", () => {
     fireEvent.blur(score);
     expect(props.onRulesChange).toHaveBeenLastCalledWith({ ...DEFAULT_RULES, targetScore: 20 });
 
-    expect(screen.queryByText("Só o anfitrião pode alterar as regras.")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Regras da casa" })).toBeInTheDocument();
   });
 
   it("bloqueia o individual enquanto um time tem 2 jogadores", () => {
@@ -213,21 +225,23 @@ describe("WaitingRoom", () => {
     expect(screen.getByRole("radio", { name: "Em duplas" })).toBeChecked();
   });
 
-  it("para quem não é anfitrião, regras ficam somente leitura e não há \"Iniciar partida\"", () => {
-    const props = renderRoom({ viewerId: "rafa" });
+  it("para quem não é anfitrião, mostra só o resumo das regras e não há \"Iniciar partida\"", () => {
+    renderRoom({ viewerId: "rafa" });
 
-    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
-    expect(screen.getByLabelText("Pontos para vencer")).toHaveAttribute("readonly");
-    expect(screen.getByText("Só o anfitrião pode alterar as regras.")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Pontos para vencer")).not.toBeInTheDocument();
+    const summary = screen.getByRole("region", { name: "Regras da casa" });
+    expect(within(summary).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Em duplas",
+      "4 pontos para vencer",
+      "30 s por jogada",
+    ]);
     expect(screen.queryByRole("button", { name: "Iniciar partida" })).not.toBeInTheDocument();
     // Só move a si mesmo e não remove ninguém.
     expect(screen.queryByRole("button", { name: "Mudar Marina de time" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ações para Lu" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ações para Você" }));
     expect(screen.queryByRole("menuitem", { name: "Remover da mesa" })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("radio", { name: "60 s" }));
-    expect(props.onRulesChange).not.toHaveBeenCalled();
   });
 
   it("desabilita \"Iniciar partida\" com o motivo até a mesa estar completa e pronta", () => {
@@ -243,7 +257,7 @@ describe("WaitingRoom", () => {
       <WaitingRoom {...renderProps()} room={fullRoom(false)} />,
     );
     expect(screen.getByRole("button", { name: "Iniciar partida" })).toHaveAccessibleDescription(
-      "Aguardando 4 jogadores ficarem prontos",
+      "Aguardando 3 jogadores ficarem prontos",
     );
     unmount();
 
