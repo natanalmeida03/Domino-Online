@@ -412,7 +412,7 @@ describe("WaitingRoom", () => {
       fireEvent.click(screen.getByRole("button", { name: "Adicionar bot ao time 2" }));
 
       expect(screen.getByText("4 de 4 jogadores")).toBeInTheDocument();
-      expect(within(team(2)).getByText("Bot Zé")).toBeInTheDocument();
+      expect(within(team(2)).getByText("Pikachu")).toBeInTheDocument();
       expect(within(team(2)).getByText("Bot · Médio")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Adicionar bot/ })).not.toBeInTheDocument();
     });
@@ -421,13 +421,13 @@ describe("WaitingRoom", () => {
       render(<WaitingRoomDemo code="7K4P2" />);
       fireEvent.click(screen.getByRole("button", { name: "Adicionar bot ao time 2" }));
 
-      fireEvent.click(screen.getByRole("button", { name: "Ações para Bot Zé" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ações para Pikachu" }));
       fireEvent.click(screen.getByRole("menuitem", { name: "Nível difícil" }));
       expect(within(team(2)).getByText("Bot · Difícil")).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Ações para Bot Zé" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ações para Pikachu" }));
       fireEvent.click(screen.getByRole("menuitem", { name: "Remover bot" }));
-      expect(screen.queryByText("Bot Zé")).not.toBeInTheDocument();
+      expect(screen.queryByText("Pikachu")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Adicionar bot ao time 2" })).toBeInTheDocument();
     });
 
@@ -435,15 +435,15 @@ describe("WaitingRoom", () => {
       render(<WaitingRoomDemo code="7K4P2" />);
       fireEvent.click(screen.getByRole("button", { name: "Adicionar bot ao time 2" }));
 
-      fireEvent.click(screen.getByRole("button", { name: "Ações para Bot Zé" }));
-      const menu = screen.getByRole("menu", { name: "Ações para Bot Zé" });
+      fireEvent.click(screen.getByRole("button", { name: "Ações para Pikachu" }));
+      const menu = screen.getByRole("menu", { name: "Ações para Pikachu" });
       expect(team(2)).not.toContainElement(menu);
       expect(menu.parentElement).toBe(document.body);
       expect(menu).toHaveClass("fixed");
 
       fireEvent.keyDown(menu, { key: "Escape" });
       expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Ações para Bot Zé" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Ações para Pikachu" })).toHaveFocus();
     });
 
     it("quem não é anfitrião não vê o botão de adicionar bot", () => {

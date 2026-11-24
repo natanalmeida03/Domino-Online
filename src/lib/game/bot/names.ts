@@ -1,15 +1,32 @@
 import type { Rng } from "../types";
 import type { BotLevel } from "./strategy";
 
+/** Nomes de pokémons; o cartão já mostra "Bot · Nível", então o nome vem sem prefixo. */
 export const BOT_NAMES: readonly string[] = [
-  "Bot Zé",
-  "Bot Tião",
-  "Bot Lia",
-  "Bot Nina",
-  "Bot Juca",
-  "Bot Bia",
-  "Bot Dito",
-  "Bot Cida",
+  "Pikachu",
+  "Bulbasaur",
+  "Charmander",
+  "Squirtle",
+  "Eevee",
+  "Snorlax",
+  "Psyduck",
+  "Jigglypuff",
+  "Meowth",
+  "Gengar",
+  "Togepi",
+  "Mewtwo",
+  "Onix",
+  "Vulpix",
+  "Lapras",
+  "Dragonite",
+  "Machamp",
+  "Slowpoke",
+  "Magikarp",
+  "Ditto",
+  "Chikorita",
+  "Totodile",
+  "Cyndaquil",
+  "Lucario",
 ];
 
 export const BOT_LEVEL_LABELS: Readonly<Record<BotLevel, string>> = {

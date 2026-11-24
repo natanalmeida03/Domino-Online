@@ -14,6 +14,7 @@ import {
   swapPlayers,
   updateRules,
 } from "./waiting-room";
+import { BOT_NAMES } from "@/lib/game/bot";
 import type { RoomPlayer, WaitingRoomState } from "@/lib/room/waiting-room";
 
 type Result = { data?: unknown; error: { code?: string; message?: string } | null };
@@ -341,7 +342,7 @@ describe("ações da sala de espera", () => {
 
   describe("bots", () => {
     const BOT_ID = "33333333-3333-4333-8333-333333333333";
-    const bot: RoomPlayer = { ...player(`bot:${BOT_ID}`, 3, true), name: "Bot Zé", botLevel: "medium" };
+    const bot: RoomPlayer = { ...player(`bot:${BOT_ID}`, 3, true), name: "Pikachu", botLevel: "medium" };
 
     it("addBot coloca o bot na cadeira livre do time com add_bot", async () => {
       rpc.mockResolvedValue({ data: "ok", error: null });
@@ -350,7 +351,7 @@ describe("ações da sala de espera", () => {
       expect(result.error).toBeUndefined();
       const [, args] = rpc.mock.calls.find(([fn]) => fn === "add_bot")!;
       expect(args).toMatchObject({ p_room_id: "mesa-1", p_user_id: "host", p_seat: 3, p_level: "hard" });
-      expect(args.p_name).toMatch(/^Bot /);
+      expect(BOT_NAMES).toContain(args.p_name);
     });
 
     it("addBot só vale para o anfitrião e com cadeira livre", async () => {

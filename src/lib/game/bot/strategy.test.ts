@@ -4,6 +4,7 @@ import { dealRound } from "../round";
 import { finishRound, resolveTurn } from "../turn";
 import type { MatchScore, Move, RoundState, Seat, Tile } from "../types";
 import { BOT_LEVELS, chooseMove, isBotLevel, knownMissing, type BotLevel, type BotView } from "./strategy";
+import { PLAYER_NAME_MAX_LENGTH } from "@/lib/player-name";
 import { BOT_NAMES, pickBotName } from "./names";
 
 const board = (tiles: Tile[]) => ({ tiles, openingTile: null });
@@ -85,6 +86,17 @@ describe("isBotLevel", () => {
     expect(isBotLevel("hard")).toBe(true);
     expect(isBotLevel("expert")).toBe(false);
     expect(isBotLevel(null)).toBe(false);
+  });
+});
+
+describe("BOT_NAMES", () => {
+  it("tem nomes únicos, sem o prefixo Bot e dentro do tamanho máximo de nome", () => {
+    expect(BOT_NAMES.length).toBeGreaterThan(8);
+    expect(new Set(BOT_NAMES).size).toBe(BOT_NAMES.length);
+    for (const name of BOT_NAMES) {
+      expect(name).not.toMatch(/^Bot/);
+      expect(name.length).toBeLessThanOrEqual(PLAYER_NAME_MAX_LENGTH);
+    }
   });
 });
 
