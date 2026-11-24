@@ -17,6 +17,7 @@ import {
 import type { PlayerRound } from "@/lib/match/player-round";
 import type { TileStyle } from "@/lib/appearance/appearance";
 import { BoardView } from "./board-view";
+import { ConfirmDialog } from "./confirm-dialog";
 import { Scoreboard } from "./scoreboard";
 import { SeatPanel } from "./seat-panel";
 
@@ -38,6 +39,10 @@ type MatchTableProps = {
   tileStyle?: TileStyle;
   /** Abre o diálogo de aparência. Sem ele, o botão não aparece. */
   onOpenAppearance?: () => void;
+  /** Jogadores com a mesa fechada, para o ícone de desconectado. */
+  offlineIds?: ReadonlySet<string>;
+  /** Abandona a partida (W.O.), depois de confirmar. Sem ele, o botão não aparece. */
+  onAbandon?: () => void;
 };
 
 /** Quantas jogadas aparecem no registro. */
@@ -101,10 +106,13 @@ export function MatchTable({
   onPass,
   tileStyle = "classic",
   onOpenAppearance,
+  offlineIds,
+  onAbandon,
 }: MatchTableProps) {
   const { match, round, hand, recentMoves } = data;
   const [choosing, setChoosing] = useState<Tile | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
   const firstSide = useRef<HTMLButtonElement>(null);
   const handList = useRef<HTMLUListElement>(null);
   // Depois de soltar a peça arrastada, o navegador ainda dispara um clique nela: ignora.
@@ -216,6 +224,11 @@ export function MatchTable({
     buttons[(current + step + buttons.length) % buttons.length].focus();
   }
 
+  function isOffline(s: Seat) {
+    const player = players.find((p) => p.seat === s);
+    return player !== undefined && (offlineIds?.has(player.userId) ?? false);
+  }
+
   function seat(position: Exclude<SeatPosition, "bottom">) {
     const s = around[position];
     return (
@@ -228,6 +241,7 @@ export function MatchTable({
         secondsLeft={secondsLeft}
         turnTime={turnTime}
         passed={passes.includes(s)}
+        disconnected={isOffline(s)}
         className={AREA[position]}
       />
     );
@@ -257,6 +271,16 @@ export function MatchTable({
               className={`h-9 rounded-lg border border-field-border-soft bg-field px-3 text-[13px] font-semibold text-cream transition-colors hover:border-mustard ${focusRing}`}
             >
               Aparência
+            </button>
+          ) : null}
+          {onAbandon ? (
+            <button
+              type="button"
+              onClick={() => setConfirmAbandon(true)}
+              aria-haspopup="dialog"
+              className={`h-9 rounded-lg border border-field-border-soft bg-field px-3 text-[13px] font-semibold text-cream transition-colors hover:border-danger ${focusRing}`}
+            >
+              Abandonar
             </button>
           ) : null}
         </div>
@@ -421,6 +445,20 @@ export function MatchTable({
           </p>
         ) : null}
       </section>
+
+      {onAbandon ? (
+        <ConfirmDialog
+          open={confirmAbandon}
+          title="Abandonar a partida?"
+          description="Sua dupla perde por W.O. e a mesa é encerrada para todos."
+          confirmLabel="Abandonar"
+          onCancel={() => setConfirmAbandon(false)}
+          onConfirm={() => {
+            setConfirmAbandon(false);
+            onAbandon();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -47,6 +47,7 @@ export type Database = {
         Row: {
           created_at: string
           finished_at: string | null
+          forfeit_seat: number | null
           id: string
           room_id: string
           status: Database["public"]["Enums"]["match_status"]
@@ -57,6 +58,7 @@ export type Database = {
         Insert: {
           created_at?: string
           finished_at?: string | null
+          forfeit_seat?: number | null
           id?: string
           room_id: string
           status?: Database["public"]["Enums"]["match_status"]
@@ -67,6 +69,7 @@ export type Database = {
         Update: {
           created_at?: string
           finished_at?: string | null
+          forfeit_seat?: number | null
           id?: string
           room_id?: string
           status?: Database["public"]["Enums"]["match_status"]
@@ -147,6 +150,7 @@ export type Database = {
         Row: {
           is_ready: boolean
           joined_at: string
+          last_seen_at: string
           left_at: string | null
           room_id: string
           seat: number
@@ -156,6 +160,7 @@ export type Database = {
         Insert: {
           is_ready?: boolean
           joined_at?: string
+          last_seen_at?: string
           left_at?: string | null
           room_id: string
           seat: number
@@ -165,6 +170,7 @@ export type Database = {
         Update: {
           is_ready?: boolean
           joined_at?: string
+          last_seen_at?: string
           left_at?: string | null
           room_id?: string
           seat?: number
@@ -296,7 +302,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cleanup_abandoned_rooms: {
+        Args: never
+        Returns: {
+          rooms_deleted: number
+          users_deleted: number
+        }[]
+      }
       close_stale_waiting_rooms: { Args: never; Returns: number }
+      forfeit_match: {
+        Args: { p_absent_seconds?: number; p_room_id: string; p_user_id: string }
+        Returns: string
+      }
       join_room: {
         Args: { p_code: string; p_user_id: string }
         Returns: {
@@ -345,6 +362,10 @@ export type Database = {
           round_id: string
           status: string
         }[]
+      }
+      touch_player: {
+        Args: { p_room_id: string; p_user_id: string }
+        Returns: boolean
       }
     }
     Enums: {

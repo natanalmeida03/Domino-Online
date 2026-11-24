@@ -96,6 +96,10 @@ Os testes de RLS ficam em `supabase/tests/`. Cada arquivo roda dentro de uma tra
 desfaz tudo no fim, então pode ser executado no projeto da nuvem (pelo SQL Editor do painel ou
 com `psql`); qualquer falha interrompe com uma exceção.
 
+A limpeza de mesas roda no próprio banco pelo `pg_cron` (job `limpeza-de-mesas`, a cada 15
+minutos, criado pela migration `abandon_and_cleanup`): apaga mesas sem atividade há 2 horas,
+mesas encerradas há mais de 1 dia e usuários anônimos sem mesa e sem uso há 30 dias.
+
 ### Scripts
 
 | Comando              | O que faz                          |

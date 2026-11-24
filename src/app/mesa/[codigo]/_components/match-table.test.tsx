@@ -32,7 +32,7 @@ const round: PublicRound = {
 };
 
 const data: PlayerRound = {
-  match: { id: "p1", status: "playing", score: [1, 3], winnerTeam: null },
+  match: { id: "p1", status: "playing", score: [1, 3], winnerTeam: null, forfeitSeat: null },
   round,
   previousRound: null,
   recentMoves: [],
@@ -79,6 +79,31 @@ describe("MatchTable", () => {
     renderTable({ onOpenAppearance });
     fireEvent.click(screen.getByRole("button", { name: "Aparência" }));
     expect(onOpenAppearance).toHaveBeenCalled();
+  });
+
+  it("marca quem está desconectado no assento", () => {
+    renderTable({ offlineIds: new Set(["rafa"]) });
+    expect(screen.getByRole("region", { name: "Rafa, eles: 7 peças, desconectado" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Bia, eles: 7 peças" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("disconnected-icon")).toHaveLength(1);
+  });
+
+  it("só abandona a partida depois de confirmar", () => {
+    const onAbandon = vi.fn();
+    renderTable({ onAbandon });
+
+    fireEvent.click(screen.getByRole("button", { name: "Abandonar" }));
+    const dialog = screen.getByRole("dialog", { name: "Abandonar a partida?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(onAbandon).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Abandonar" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Abandonar a partida?" })).getByRole("button", {
+        name: "Abandonar",
+      }),
+    );
+    expect(onAbandon).toHaveBeenCalledTimes(1);
   });
 
   it("anuncia de quem é a vez e a saída com o 6|6", () => {
@@ -331,16 +356,16 @@ describe("RoundSummary", () => {
 describe("MatchResult", () => {
   const over: PlayerRound = {
     ...data,
-    match: { id: "p1", status: "finished", score: [2, 6], winnerTeam: 1 },
+    match: { id: "p1", status: "finished", score: [2, 6], winnerTeam: 1, forfeitSeat: null },
     round: finished,
   };
 
-  function renderResult(viewerId: string, viewerTeam: 0 | 1, waitingRematch = false) {
+  function renderResult(viewerId: string, viewerTeam: 0 | 1, waitingRematch = false, result = over) {
     const onPlayAgain = vi.fn();
     const onLeave = vi.fn();
     render(
       <MatchResult
-        data={over}
+        data={result}
         players={players}
         viewerId={viewerId}
         viewerTeam={viewerTeam}
@@ -371,5 +396,23 @@ describe("MatchResult", () => {
     expect(screen.getByRole("heading", { name: "Derrota" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Jogar de novo" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent("Aguardando os outros jogadores");
+  });
+
+  it("no W.O. diz quem abandonou e só oferece a volta ao início", () => {
+    const forfeit: PlayerRound = { ...over, match: { ...over.match, winnerTeam: 1, forfeitSeat: 2 } };
+    const { onLeave } = renderResult("bia", 1, false, forfeit);
+    expect(screen.getByRole("heading", { name: "Vitória!" })).toBeInTheDocument();
+    expect(screen.getByText("Vitória por W.O.: Lu abandonou a partida.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Jogar de novo" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("A mesa foi encerrada.");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao início" }));
+    expect(onLeave).toHaveBeenCalled();
+  });
+
+  it("no W.O. de quem está vendo, mostra a derrota por abandono", () => {
+    const forfeit: PlayerRound = { ...over, match: { ...over.match, winnerTeam: 1, forfeitSeat: 0 } };
+    renderResult("host", 0, false, forfeit);
+    expect(screen.getByRole("heading", { name: "Derrota" })).toBeInTheDocument();
+    expect(screen.getByText("Derrota por W.O.: você abandonou a partida.")).toBeInTheDocument();
   });
 });
