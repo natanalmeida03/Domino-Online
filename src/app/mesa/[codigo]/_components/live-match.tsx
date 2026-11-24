@@ -27,6 +27,16 @@ import {
 } from "@/lib/match/absence";
 import { applyOptimisticMove, roundToShow, type OptimisticMove } from "@/lib/match/optimistic-move";
 import { loadPlayerRound, type PlayerRound } from "@/lib/match/player-round";
+import {
+  QUICK_MESSAGE_EVENT,
+  activeBubbles,
+  canSendQuickMessage,
+  parseQuickMessage,
+  quickMessageText,
+  receiveQuickMessage,
+  type QuickMessageBubbles,
+  type QuickMessageId,
+} from "@/lib/match/quick-messages";
 import { createClient } from "@/lib/supabase/client";
 import { useAppearance } from "@/app/_components/use-appearance";
 import { AppearanceDialog } from "./appearance-dialog";
@@ -56,6 +66,9 @@ const BOT_TURN_DELAY_MS = 1200;
  * Recarregar a página (na mesma sessão anônima) volta para o mesmo ponto: tudo é lido do
  * banco. A Presence mostra quem fechou a mesa; o sinal de vida (`heartbeat`) é o que o
  * servidor confere para jogar no lugar de quem sumiu e, depois de um tempo, dar o W.O.
+ *
+ * As mensagens rápidas vão pelo broadcast do mesmo canal, só como id do catálogo: nada é
+ * gravado no banco, e quem recebe confere o id e o remetente antes de mostrar o balão.
  */
 export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const { roomId, viewerId, players, targetScore, turnTime } = view;
@@ -87,6 +100,12 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     () => players.filter((player) => !player.isBot).map((player) => player.userId),
     [players],
   );
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  /** Balão da última mensagem rápida de cada jogador. */
+  const [bubbles, setBubbles] = useState<QuickMessageBubbles>({});
+  const [lastMessageSentAt, setLastMessageSentAt] = useState<number | null>(null);
+  /** Última mensagem rápida, para leitores de tela. */
+  const [messageAnnouncement, setMessageAnnouncement] = useState("");
   /** Aumenta quando o pedido da jogada do bot falha, para tentar de novo. */
   const [botRetry, setBotRetry] = useState(0);
 
@@ -126,8 +145,9 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     // Inscreve no próximo ciclo (Strict Mode monta, desmonta e monta de novo na hora).
     const timer = setTimeout(() => {
       const current = supabase.channel(`partida:${roomId}`, {
-        config: { presence: { key: viewerId } },
+        config: { presence: { key: viewerId }, broadcast: { self: false } },
       });
+      channelRef.current = current;
       channel = current
         .on(
           "postgres_changes",
@@ -137,6 +157,13 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
         // O RLS só entrega as rodadas e jogadas das mesas do jogador.
         .on("postgres_changes", { event: "*", schema: "public", table: "rounds" }, reload)
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "moves" }, reload)
+        .on("broadcast", { event: QUICK_MESSAGE_EVENT }, ({ payload }) => {
+          const message = parseQuickMessage(payload, playerIds);
+          if (!message || message.senderId === viewerId) return;
+          setBubbles((previous) => receiveQuickMessage(previous, message, Date.now()));
+          const sender = players.find((player) => player.userId === message.senderId)?.name ?? "";
+          setMessageAnnouncement(`${sender}: ${quickMessageText(message.messageId)}`);
+        })
         .on("presence", { event: "sync" }, () => {
           const online = new Set(Object.keys(current.presenceState()));
           setOfflineSince((previous) =>
@@ -152,9 +179,26 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
 
     return () => {
       clearTimeout(timer);
+      channelRef.current = null;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [roomId, viewerId, playerIds, reload]);
+  }, [roomId, viewerId, players, playerIds, reload]);
+
+  /** Manda uma mensagem rápida: o balão aparece na hora e os outros recebem pelo broadcast. */
+  const sendMessage = (messageId: QuickMessageId) => {
+    const sentAt = Date.now();
+    if (!canSendQuickMessage(lastMessageSentAt, sentAt)) return;
+    setLastMessageSentAt(sentAt);
+    setBubbles((previous) =>
+      receiveQuickMessage(previous, { senderId: viewerId, messageId }, sentAt),
+    );
+    setMessageAnnouncement(`Você: ${quickMessageText(messageId)}`);
+    void channelRef.current?.send({
+      type: "broadcast",
+      event: QUICK_MESSAGE_EVENT,
+      payload: { senderId: viewerId, messageId },
+    });
+  };
 
   // Sinal de vida: na abertura, a cada intervalo e quando a aba volta a ficar visível.
   useEffect(() => {
@@ -332,6 +376,12 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   );
 
   const viewerTeam = teamOf(viewerSeat);
+  const messages = Object.fromEntries(
+    Object.entries(activeBubbles(bubbles, now)).map(([userId, bubble]) => [
+      userId,
+      quickMessageText(bubble.messageId) ?? "",
+    ]),
+  );
 
   if (match.status === "finished") {
     return (
@@ -393,6 +443,10 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
         }
         onPass={() => playMove({ type: "pass" }, () => passTurn(round.id))}
         offlineIds={offlineIds}
+        onSendMessage={sendMessage}
+        messageCoolingDown={!canSendQuickMessage(lastMessageSentAt, now)}
+        messages={messages}
+        messageAnnouncement={messageAnnouncement}
         onAbandon={() => {
           setError(null);
           startTransition(async () => {

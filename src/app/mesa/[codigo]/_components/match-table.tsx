@@ -18,8 +18,10 @@ import {
 } from "@/lib/match/match-view";
 import type { PlayerRound } from "@/lib/match/player-round";
 import type { TileStyle } from "@/lib/appearance/appearance";
+import type { QuickMessageId } from "@/lib/match/quick-messages";
 import { BoardView } from "./board-view";
 import { ConfirmDialog } from "./confirm-dialog";
+import { QuickMessageMenu } from "./quick-message-menu";
 import { Scoreboard } from "./scoreboard";
 import { SeatPanel } from "./seat-panel";
 
@@ -45,6 +47,14 @@ type MatchTableProps = {
   offlineIds?: ReadonlySet<string>;
   /** Abandona a partida (W.O.), depois de confirmar. Sem ele, o botão não aparece. */
   onAbandon?: () => void;
+  /** Manda uma mensagem rápida à mesa. Sem ele, o botão de mensagens não aparece. */
+  onSendMessage?: (id: QuickMessageId) => void;
+  /** Ainda no intervalo entre mensagens rápidas. */
+  messageCoolingDown?: boolean;
+  /** Texto do balão de cada jogador (por `userId`) que mandou uma mensagem há pouco. */
+  messages?: Readonly<Record<string, string>>;
+  /** Última mensagem rápida que chegou ("Nome: texto"), anunciada aos leitores de tela. */
+  messageAnnouncement?: string;
 };
 
 /** Quantas jogadas aparecem no registro. */
@@ -110,6 +120,10 @@ export function MatchTable({
   onOpenAppearance,
   offlineIds,
   onAbandon,
+  onSendMessage,
+  messageCoolingDown = false,
+  messages = {},
+  messageAnnouncement = "",
 }: MatchTableProps) {
   const { match, round, hand, recentMoves } = data;
   const [choosing, setChoosing] = useState<Tile | null>(null);
@@ -231,6 +245,11 @@ export function MatchTable({
     return player !== undefined && (offlineIds?.has(player.userId) ?? false);
   }
 
+  function messageOf(s: Seat) {
+    const player = players.find((p) => p.seat === s);
+    return player ? messages[player.userId] : undefined;
+  }
+
   function seat(position: Exclude<SeatPosition, "bottom">) {
     const s = around[position];
     return (
@@ -245,6 +264,7 @@ export function MatchTable({
         turnTime={turnTime}
         passed={passes.includes(s)}
         disconnected={isOffline(s)}
+        message={messageOf(s)}
         className={AREA[position]}
       />
     );
@@ -264,8 +284,12 @@ export function MatchTable({
             {openingText}.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        {/* Em telas bem estreitas, os botões descem para baixo do placar em vez de espremê-lo. */}
+        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
           <Scoreboard score={match.score} viewerTeam={viewerTeam} targetScore={targetScore} compact />
+          {onSendMessage ? (
+            <QuickMessageMenu onSend={onSendMessage} coolingDown={messageCoolingDown} />
+          ) : null}
           {onOpenAppearance ? (
             <IconButton
               label="Aparência"
@@ -288,6 +312,9 @@ export function MatchTable({
 
       <p aria-live="polite" className="sr-only">
         {passes.length > 0 ? `${passes.map(nameOf).join(", ")} passou.` : ""}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {messageAnnouncement}
       </p>
 
       <div className="grid min-w-0 flex-1 grid-cols-3 grid-rows-[auto_1fr] gap-2 [grid-template-areas:'left_top_right'_'board_board_board'] sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-4 sm:[grid-template-areas:'._top_.'_'left_board_right']">
@@ -337,6 +364,8 @@ export function MatchTable({
             turnTime={turnTime}
             passed={passes.includes(viewerSeat)}
             showTiles={false}
+            message={messages[viewerId]}
+            messagePlacement="above"
             className="w-44 sm:w-60"
           />
         </div>
