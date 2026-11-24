@@ -13,10 +13,12 @@ import {
   isRematchReady,
   canSwapPlayers,
   movePlayerToTeam,
+  normalizeHouseRules,
   playersOfTeam,
   swapPlayers,
   removePlayer,
   reseatPlayers,
+  setBotLevelOf,
   setPlayerReady,
   type RoomPlayer,
   type WaitingRoomState,
@@ -119,6 +121,12 @@ describe("jogadores", () => {
     expect(removePlayer([host, rafa], "rafa")).toEqual([host]);
     expect(setPlayerReady([host, rafa], "rafa", true)[1].isReady).toBe(true);
   });
+
+  it("muda o nível só do bot indicado", () => {
+    const bot = player("bot:1", 1, 3, { botLevel: "easy" });
+    expect(setBotLevelOf([host, bot], "bot:1", "hard")).toEqual([host, { ...bot, botLevel: "hard" }]);
+    expect(setBotLevelOf([host, bot], "host", "hard")).toEqual([host, bot]);
+  });
 });
 
 describe("regras", () => {
@@ -127,6 +135,16 @@ describe("regras", () => {
     expect(clampTargetScore(99)).toBe(20);
     expect(clampTargetScore(5.6)).toBe(6);
     expect(clampTargetScore(Number.NaN)).toBe(4);
+  });
+
+  it("normaliza as regras como a mesa grava: duplas, pontos na faixa e tempo válido", () => {
+    expect(normalizeHouseRules({ format: "solo", targetScore: 99, turnTime: 60 })).toEqual({
+      format: "pairs",
+      targetScore: 20,
+      turnTime: 60,
+    });
+    expect(normalizeHouseRules({ format: "pairs", targetScore: 3, turnTime: null }).turnTime).toBeNull();
+    expect(normalizeHouseRules({ format: "pairs", targetScore: 3, turnTime: 45 as never }).turnTime).toBe(30);
   });
 
   it("só troca para individual se cada time tiver no máximo 1 jogador", () => {

@@ -168,6 +168,29 @@ export function setPlayerReady(
   return players.map((player) => (player.userId === userId ? { ...player, isReady } : player));
 }
 
+/** Muda o nível de um bot da lista (pessoas não mudam). */
+export function setBotLevelOf(
+  players: readonly RoomPlayer[],
+  key: string,
+  botLevel: BotLevel,
+): RoomPlayer[] {
+  return players.map((player) =>
+    player.userId === key && player.botLevel ? { ...player, botLevel } : player,
+  );
+}
+
+/**
+ * Regras que a mesa realmente grava: sempre em duplas, pontos dentro da faixa e tempo por
+ * jogada de 30 s, 60 s ou livre.
+ */
+export function normalizeHouseRules(rules: HouseRules): HouseRules {
+  return {
+    format: "pairs",
+    targetScore: clampTargetScore(rules.targetScore),
+    turnTime: rules.turnTime === 60 ? 60 : rules.turnTime === null ? null : 30,
+  };
+}
+
 /** Limita os pontos para vencer à faixa permitida (inteiro). */
 export function clampTargetScore(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_TARGET_SCORE;

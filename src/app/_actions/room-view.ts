@@ -31,32 +31,35 @@ export type RoomView =
   | { kind: "outsider" };
 
 /**
- * Lê a mesa, os jogadores presentes e os nomes deles. Antes, encerra as mesas em espera
- * paradas há mais de 30 minutos, para quem abrir uma delas ver que foi encerrada.
+ * Lê a mesa, os jogadores presentes (na mesma consulta) e os nomes deles. Antes, encerra
+ * as mesas em espera paradas há mais de 30 minutos, para quem abrir uma delas ver que foi
+ * encerrada. `closeStale: false` pula essa limpeza quando ela acabou de rodar (a releitura
+ * logo depois de uma ação na sala).
  */
 export async function loadRoomView(
   admin: AdminClient,
   code: string,
   viewerId: string | null,
+  { closeStale = true }: { closeStale?: boolean } = {},
 ): Promise<RoomView> {
-  const { error: staleError } = await admin.rpc("close_stale_waiting_rooms");
-  if (staleError) console.error("Falha ao encerrar as mesas paradas:", staleError);
+  if (closeStale) {
+    const { error: staleError } = await admin.rpc("close_stale_waiting_rooms");
+    if (staleError) console.error("Falha ao encerrar as mesas paradas:", staleError);
+  }
 
   const { data: room, error } = await admin
     .from("rooms")
-    .select("id, code, host_id, visibility, status, max_players, target_score, turn_time")
+    .select(
+      "id, code, host_id, visibility, status, max_players, target_score, turn_time, room_players(id, user_id, seat, is_ready, bot_level, bot_name)",
+    )
     .eq("code", code)
+    .is("room_players.left_at", null)
     .maybeSingle();
   if (error) throw error;
   if (!room) return { kind: "not-found" };
   if (room.status === "finished") return { kind: "closed" };
 
-  const { data: players, error: playersError } = await admin
-    .from("room_players")
-    .select("id, user_id, seat, is_ready, bot_level, bot_name")
-    .eq("room_id", room.id)
-    .is("left_at", null);
-  if (playersError) throw playersError;
+  const players = room.room_players;
 
   if (!viewerId || !players.some((player) => player.user_id === viewerId)) {
     return { kind: "outsider" };
