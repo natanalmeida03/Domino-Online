@@ -11,12 +11,17 @@ type SeatPanelProps = {
   /** Segundos por jogada, para a barra do tempo; `null` no tempo livre. */
   turnTime: number | null;
   passed: boolean;
+  /** O jogador está com a mesa fechada (Presence): a vez dele vai no automático. */
+  disconnected?: boolean;
   /** Mostra as peças viradas (os outros jogadores); o próprio jogador já vê a mão. */
   showTiles?: boolean;
   className?: string;
 };
 
-/** Jogador em volta da mesa: nome, dupla, peças viradas, vez, tempo e aviso de "Passou". */
+/**
+ * Jogador em volta da mesa: nome, dupla, peças viradas, vez, tempo, aviso de "Passou" e o
+ * ícone de desconectado.
+ */
 export function SeatPanel({
   name,
   teamLabel,
@@ -25,6 +30,7 @@ export function SeatPanel({
   secondsLeft,
   turnTime,
   passed,
+  disconnected = false,
   showTiles = true,
   className = "",
 }: SeatPanelProps) {
@@ -35,7 +41,7 @@ export function SeatPanel({
   return (
     <section
       // O texto do painel fica claro em qualquer mesa: o fundo é sempre escuro.
-      aria-label={`${name}, ${teamLabel}: ${countLabel}${isTurn ? ", na vez" : ""}${passed ? ", passou" : ""}`}
+      aria-label={`${name}, ${teamLabel}: ${countLabel}${isTurn ? ", na vez" : ""}${passed ? ", passou" : ""}${disconnected ? ", desconectado" : ""}`}
       data-turn={isTurn || undefined}
       className={`relative flex min-w-0 flex-col gap-1.5 rounded-xl border px-2.5 py-2 text-cream transition sm:px-3 ${
         isTurn
@@ -52,7 +58,27 @@ export function SeatPanel({
           {name.charAt(0).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] leading-tight font-semibold">{name}</span>
+          <span className="flex min-w-0 items-center gap-1">
+            <span className={`truncate text-[14px] leading-tight font-semibold ${disconnected ? "opacity-60" : ""}`}>
+              {name}
+            </span>
+            {disconnected ? (
+              <svg
+                data-testid="disconnected-icon"
+                viewBox="0 0 16 16"
+                className="size-3.5 flex-none text-danger"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              >
+                <title>Desconectado</title>
+                {/* Sinal de rede cortado. */}
+                <path d="M1.5 6a9.5 9.5 0 0 1 13 0M4 8.7a6 6 0 0 1 8 0M6.5 11.3a2.4 2.4 0 0 1 3 0" />
+                <path d="M2 2l12 12" />
+              </svg>
+            ) : null}
+          </span>
           <span className="block truncate text-[11px] leading-tight text-sage">
             {teamLabel} · {countLabel}
           </span>

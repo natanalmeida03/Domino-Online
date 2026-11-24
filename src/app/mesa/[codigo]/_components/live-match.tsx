@@ -3,12 +3,22 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { abandonMatch, claimForfeit, heartbeat } from "@/app/_actions/absence";
 import { startNextRound } from "@/app/_actions/match";
 import type { RoomView } from "@/app/_actions/room-view";
 import { claimTurnTimeout, passTurn, playTile, type MoveActionResult } from "@/app/_actions/round";
 import { leaveRoom, playAgain } from "@/app/_actions/waiting-room";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { teamOf, turnSecondsLeft, type Seat, type Side, type Tile } from "@/lib/game";
+import {
+  AWAY_AFTER_SECONDS,
+  AWAY_TURN_SECONDS,
+  FORFEIT_AFTER_SECONDS,
+  HEARTBEAT_INTERVAL_MS,
+  offlineFor,
+  updateOfflineSince,
+  type OfflineSince,
+} from "@/lib/match/absence";
 import { applyOptimisticMove, roundToShow, type OptimisticMove } from "@/lib/match/optimistic-move";
 import { loadPlayerRound, type PlayerRound } from "@/lib/match/player-round";
 import { createClient } from "@/lib/supabase/client";
@@ -26,12 +36,18 @@ type PlayingView = Extract<RoomView, { kind: "playing" }>;
 const TIMEOUT_RETRY_MS = 2000;
 /** Espera depois do fim da rodada antes de qualquer jogador começar a próxima. */
 const NEXT_ROUND_FALLBACK_MS = 3000;
+/** Espera antes de pedir de novo o W.O. ou a jogada de quem está ausente no tempo livre. */
+const ABSENCE_RETRY_MS = 10_000;
 
 /**
  * Partida em andamento. Cada jogador lê, com o próprio login (RLS), o estado público da
  * rodada e só a própria mão, e recarrega quando a partida, a rodada ou as jogadas mudam no
  * banco. As jogadas vão para as Server Functions, que validam e gravam; enquanto isso, a
  * própria jogada já aparece na tela (estado otimista) e some se o servidor recusar.
+ *
+ * Recarregar a página (na mesma sessão anônima) volta para o mesmo ponto: tudo é lido do
+ * banco. A Presence mostra quem fechou a mesa; o sinal de vida (`heartbeat`) é o que o
+ * servidor confere para jogar no lugar de quem sumiu e, depois de um tempo, dar o W.O.
  */
 export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const { roomId, viewerId, players, targetScore, turnTime } = view;
@@ -55,6 +71,10 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   /** Uma jogada otimista por vez: evita mandar a mesma jogada duas vezes num clique duplo. */
   const sendingMove = useRef(false);
   const lastTimeoutClaim = useRef<{ key: string; at: number } | null>(null);
+  const lastForfeitClaim = useRef(0);
+  /** Desde quando cada jogador está com a mesa fechada, segundo a Presence. */
+  const [offlineSince, setOfflineSince] = useState<OfflineSince>({});
+  const playerIds = useMemo(() => players.map((player) => player.userId), [players]);
 
   /** Recarrega; pedidos que chegam durante uma carga viram uma carga só depois. */
   const reload = useCallback(() => {
@@ -91,8 +111,10 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
 
     // Inscreve no próximo ciclo (Strict Mode monta, desmonta e monta de novo na hora).
     const timer = setTimeout(() => {
-      channel = supabase
-        .channel(`partida:${roomId}`)
+      const current = supabase.channel(`partida:${roomId}`, {
+        config: { presence: { key: viewerId } },
+      });
+      channel = current
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "matches", filter: `room_id=eq.${roomId}` },
@@ -101,8 +123,16 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
         // O RLS só entrega as rodadas e jogadas das mesas do jogador.
         .on("postgres_changes", { event: "*", schema: "public", table: "rounds" }, reload)
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "moves" }, reload)
+        .on("presence", { event: "sync" }, () => {
+          const online = new Set(Object.keys(current.presenceState()));
+          setOfflineSince((previous) =>
+            updateOfflineSince(previous, playerIds, online, viewerId, Date.now()),
+          );
+        })
         .subscribe((status) => {
-          if (status === "SUBSCRIBED") reload();
+          if (status !== "SUBSCRIBED") return;
+          void current.track({ online_at: new Date().toISOString() });
+          reload();
         });
     }, 0);
 
@@ -110,14 +140,28 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
       clearTimeout(timer);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [roomId, reload]);
+  }, [roomId, viewerId, playerIds, reload]);
 
-  // Relógio da vez.
+  // Sinal de vida: na abertura, a cada intervalo e quando a aba volta a ficar visível.
   useEffect(() => {
-    if (turnTime === null) return;
+    const beat = () => void heartbeat(roomId);
+    beat();
+    const timer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") beat();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [roomId]);
+
+  // Relógio da vez e da ausência dos outros.
+  useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [turnTime]);
+  }, []);
 
   const round = data?.round;
   const match = data?.match;
@@ -171,17 +215,40 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
       });
   };
 
+  const offlineIds = useMemo(() => new Set(Object.keys(offlineSince)), [offlineSince]);
+  const currentSeatUserId = round ? players.find((p) => p.seat === round.currentSeat)?.userId : undefined;
+  const currentSeatOfflineSince = currentSeatUserId ? offlineSince[currentSeatUserId] : undefined;
+  // No tempo livre, a vez de quem fechou a mesa vai no automático depois de um tempo.
+  const awayTurnOver =
+    turnTime === null &&
+    round !== undefined &&
+    roundPlaying &&
+    currentSeatOfflineSince !== undefined &&
+    now - currentSeatOfflineSince >= AWAY_AFTER_SECONDS * 1000 &&
+    now - new Date(round.turnStartedAt).getTime() >= AWAY_TURN_SECONDS * 1000;
+
   // Tempo esgotado: qualquer jogador pede ao servidor a jogada automática (uma por vez).
   useEffect(() => {
-    if (!round || !roundPlaying || secondsLeft !== 0) return;
+    if (!round || !roundPlaying || (secondsLeft !== 0 && !awayTurnOver)) return;
     const key = `${round.id}:${round.moveCount}`;
     const last = lastTimeoutClaim.current;
-    if (last?.key === key && Date.now() - last.at < TIMEOUT_RETRY_MS) return;
+    const retry = awayTurnOver ? ABSENCE_RETRY_MS : TIMEOUT_RETRY_MS;
+    if (last?.key === key && Date.now() - last.at < retry) return;
     lastTimeoutClaim.current = { key, at: Date.now() };
     void claimTurnTimeout(round.id).then((result) => {
       if (result.ok) reload();
     });
-  }, [round, roundPlaying, secondsLeft, reload]);
+  }, [round, roundPlaying, secondsLeft, awayTurnOver, reload]);
+
+  // Quem está com a mesa fechada há tempo demais: pede o W.O. (o servidor confere o sinal de vida).
+  const absentId = match?.status === "playing" ? offlineFor(offlineSince, FORFEIT_AFTER_SECONDS, now)[0] : undefined;
+  useEffect(() => {
+    if (!absentId || Date.now() - lastForfeitClaim.current < ABSENCE_RETRY_MS) return;
+    lastForfeitClaim.current = Date.now();
+    void claimForfeit(roomId, absentId).then((result) => {
+      if (result.ok) reload();
+    });
+  }, [absentId, roomId, reload, now]);
 
   // Se a rodada acabou e a próxima não apareceu (o servidor falhou ao começá-la), começa.
   useEffect(() => {
@@ -278,6 +345,15 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
           playMove({ type: "play", tile, side }, () => playTile(round.id, tile, side))
         }
         onPass={() => playMove({ type: "pass" }, () => passTurn(round.id))}
+        offlineIds={offlineIds}
+        onAbandon={() => {
+          setError(null);
+          startTransition(async () => {
+            const result = await abandonMatch(roomId);
+            if (result.ok) router.push("/");
+            else setError(result.message);
+          });
+        }}
       />
       {summary ? (
         <Modal
