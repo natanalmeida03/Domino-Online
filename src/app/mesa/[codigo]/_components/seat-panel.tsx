@@ -18,12 +18,16 @@ type SeatPanelProps = {
   disconnected?: boolean;
   /** Mostra as peças viradas (os outros jogadores); o próprio jogador já vê a mão. */
   showTiles?: boolean;
+  /** Mensagem rápida que o jogador acabou de mandar, mostrada num balão. */
+  message?: string;
+  /** Lado do balão: embaixo do painel (assentos em volta) ou em cima (o próprio jogador). */
+  messagePlacement?: "below" | "above";
   className?: string;
 };
 
 /**
  * Jogador em volta da mesa: nome, dupla, peças viradas, vez, tempo, aviso de "Passou" e o
- * ícone de desconectado.
+ * ícone de desconectado, e o balão da última mensagem rápida do jogador.
  */
 export function SeatPanel({
   name,
@@ -36,6 +40,8 @@ export function SeatPanel({
   passed,
   disconnected = false,
   showTiles = true,
+  message,
+  messagePlacement = "below",
   className = "",
 }: SeatPanelProps) {
   const countLabel = `${tileCount} ${tileCount === 1 ? "peça" : "peças"}`;
@@ -131,6 +137,24 @@ export function SeatPanel({
           className="absolute -top-2.5 right-2 rounded-full bg-mustard px-2 py-0.5 text-[13px] font-bold text-ink shadow"
         >
           Passou
+        </span>
+      ) : null}
+
+      {message ? (
+        // O texto do balão é anunciado pela mesa (região ao vivo); aqui é só visual.
+        <span
+          aria-hidden
+          data-testid="quick-message-bubble"
+          className={`pointer-events-none absolute left-1/2 z-20 w-max max-w-[220px] -translate-x-1/2 motion-safe:animate-bubble-in rounded-2xl bg-cream px-3 py-1.5 text-center text-[14px] font-semibold text-ink shadow-[0_6px_18px_rgb(0_0_0/0.35)] ${
+            messagePlacement === "below" ? "top-full mt-2.5" : "bottom-full mb-2.5"
+          }`}
+        >
+          {message}
+          <span
+            className={`absolute left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-cream ${
+              messagePlacement === "below" ? "-top-1" : "-bottom-1"
+            }`}
+          />
         </span>
       ) : null}
     </section>

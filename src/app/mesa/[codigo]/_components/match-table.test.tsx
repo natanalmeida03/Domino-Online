@@ -88,6 +88,47 @@ describe("MatchTable", () => {
     expect(screen.getAllByTestId("disconnected-icon")).toHaveLength(1);
   });
 
+  it("manda uma mensagem rápida pelo menu de mensagens", () => {
+    const onSendMessage = vi.fn();
+    renderTable({ onSendMessage });
+
+    fireEvent.click(screen.getByRole("button", { name: "Mensagens" }));
+    const menu = screen.getByRole("menu", { name: "Mensagens" });
+    expect(within(menu).getAllByRole("menuitem").length).toBeGreaterThan(3);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Pode começar!" }));
+
+    expect(onSendMessage).toHaveBeenCalledWith("you-start");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("não manda mensagem enquanto está no intervalo entre envios", () => {
+    const onSendMessage = vi.fn();
+    renderTable({ onSendMessage, messageCoolingDown: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Mensagens" }));
+    const item = screen.getByRole("menuitem", { name: "Olá!" });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(item);
+    expect(onSendMessage).not.toHaveBeenCalled();
+  });
+
+  it("sem onSendMessage, não mostra o botão de mensagens", () => {
+    renderTable();
+    expect(screen.queryByRole("button", { name: "Mensagens" })).not.toBeInTheDocument();
+  });
+
+  it("mostra o balão da mensagem no assento de quem mandou e anuncia a última", () => {
+    renderTable({
+      messages: { rafa: "Boa sorte!", host: "Valeu!" },
+      messageAnnouncement: "Rafa: Boa sorte!",
+    });
+
+    expect(within(screen.getByRole("region", { name: "Rafa, eles: 7 peças" })).getByText("Boa sorte!")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: /^Você, nós/ })).getByText("Valeu!")).toBeInTheDocument();
+    expect(screen.getAllByTestId("quick-message-bubble")).toHaveLength(2);
+    expect(screen.getByText("Rafa: Boa sorte!")).toBeInTheDocument();
+  });
+
   it("só abandona a partida depois de confirmar", () => {
     const onAbandon = vi.fn();
     renderTable({ onAbandon });

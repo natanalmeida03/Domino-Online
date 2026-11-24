@@ -18,8 +18,8 @@ export function Scoreboard({ score, viewerTeam, targetScore, compact = false }: 
   return (
     <section
       aria-label={`Placar: nós ${us}, eles ${them}. Vence quem fizer ${targetScore}.`}
-      className={`flex items-center justify-center rounded-xl border border-cream/15 text-cream ${
-        compact ? "h-11 gap-2 bg-table-panel px-3" : "gap-4 bg-table-panel-strong px-4 py-2"
+      className={`flex flex-none items-center justify-center rounded-xl whitespace-nowrap border border-cream/15 text-cream ${
+        compact ? "h-11 gap-1.5 bg-table-panel px-2.5 sm:gap-2 sm:px-3" : "gap-4 bg-table-panel-strong px-4 py-2"
       }`}
     >
       <span className={`text-[13px] font-bold tracking-wide uppercase ${ours}`}>Nós</span>
