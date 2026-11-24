@@ -211,12 +211,18 @@ describe("MatchTable", () => {
   it("pergunta a ponta quando a peça cabe nas duas, pelo botão ou pela mesa", () => {
     const { onPlay } = renderTable({
       viewerId: "lu",
-      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[3, 5]] },
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[3, 5], [0, 0]] },
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Peça 3 e 5" }));
     expect(onPlay).not.toHaveBeenCalled();
     const group = screen.getByRole("group", { name: "Onde jogar a peça 3 e 5" });
+    // Uma ponta de cada lado e o "Cancelar" no meio.
+    expect(within(group).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Na ponta do 3",
+      "Cancelar",
+      "Na ponta do 5",
+    ]);
     // O foco vai para a primeira ponta, para seguir só com o teclado.
     expect(within(group).getByRole("button", { name: "Na ponta do 3" })).toHaveFocus();
 
@@ -230,10 +236,20 @@ describe("MatchTable", () => {
     expect(onPlay).toHaveBeenLastCalledWith([3, 5], "left");
   });
 
+  it("não pergunta a ponta quando a última peça bate nas duas", () => {
+    const { onPlay } = renderTable({
+      viewerId: "lu",
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[3, 5]] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Peça 3 e 5" }));
+    expect(onPlay).toHaveBeenCalledWith([3, 5], "left");
+    expect(screen.queryByRole("group", { name: /Onde jogar/ })).not.toBeInTheDocument();
+  });
+
   it("cancela a escolha da ponta com Esc", () => {
     renderTable({
       viewerId: "lu",
-      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[3, 5]] },
+      data: { ...data, round: { ...round, board: { tiles: [[3, 6], [6, 5]], openingTile: null } }, hand: [[3, 5], [0, 0]] },
     });
     fireEvent.click(screen.getByRole("button", { name: "Peça 3 e 5" }));
     fireEvent.keyDown(screen.getByRole("button", { name: "Na ponta do 3" }), { key: "Escape" });
