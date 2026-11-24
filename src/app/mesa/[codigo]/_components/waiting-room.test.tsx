@@ -431,6 +431,21 @@ describe("WaitingRoom", () => {
       expect(screen.getByRole("button", { name: "Adicionar bot ao time 2" })).toBeInTheDocument();
     });
 
+    it("o menu do bot abre fora do cartão, por cima dos outros cartões", () => {
+      render(<WaitingRoomDemo code="7K4P2" />);
+      fireEvent.click(screen.getByRole("button", { name: "Adicionar bot ao time 2" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Ações para Bot Zé" }));
+      const menu = screen.getByRole("menu", { name: "Ações para Bot Zé" });
+      expect(team(2)).not.toContainElement(menu);
+      expect(menu.parentElement).toBe(document.body);
+      expect(menu).toHaveClass("fixed");
+
+      fireEvent.keyDown(menu, { key: "Escape" });
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ações para Bot Zé" })).toHaveFocus();
+    });
+
     it("quem não é anfitrião não vê o botão de adicionar bot", () => {
       renderRoom({ viewerId: "rafa", onAddBot: vi.fn() });
       expect(screen.queryByRole("button", { name: /Adicionar bot/ })).not.toBeInTheDocument();
