@@ -7,7 +7,7 @@ const NOW = new Date("2026-11-23T12:00:00.000Z");
 
 function makeRound(overrides: Partial<PlayerRound["round"]> = {}, hand: Tile[] | null = [[6, 3], [2, 2], [1, 5]]): PlayerRound {
   return {
-    match: { id: "m1", status: "playing", score: [0, 0], winnerTeam: null },
+    match: { id: "m1", status: "playing", score: [0, 0], winnerTeam: null, forfeitSeat: null },
     previousRound: null,
     recentMoves: [{ id: 10, seat: 3, type: "play", tile: [6, 6], side: "left" }],
     hand,

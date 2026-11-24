@@ -38,6 +38,8 @@ export type PublicMatch = {
   /** Pontos da dupla 0 e da dupla 1. */
   score: MatchScore;
   winnerTeam: Team | null;
+  /** Lugar de quem abandonou a partida (W.O.), ou `null` se ela terminou no placar. */
+  forfeitSeat: Seat | null;
 };
 
 /**
@@ -81,7 +83,7 @@ type RoundRow = Pick<
 
 type MatchRow = Pick<
   Database["public"]["Tables"]["matches"]["Row"],
-  "id" | "status" | "team0_score" | "team1_score" | "winner_team"
+  "id" | "status" | "team0_score" | "team1_score" | "winner_team" | "forfeit_seat"
 >;
 
 // Uma string só (sem concatenar), para o cliente tipado inferir as colunas.
@@ -158,6 +160,7 @@ export function toPublicMatch(row: MatchRow): PublicMatch {
     status: row.status,
     score: [row.team0_score, row.team1_score],
     winnerTeam: row.winner_team === null ? null : toTeam(row.winner_team),
+    forfeitSeat: row.forfeit_seat === null ? null : toSeat(row.forfeit_seat),
   };
 }
 
@@ -180,7 +183,7 @@ export async function loadPlayerRound(
 ): Promise<PlayerRound | null> {
   const { data: match, error: matchError } = await supabase
     .from("matches")
-    .select("id, status, team0_score, team1_score, winner_team")
+    .select("id, status, team0_score, team1_score, winner_team, forfeit_seat")
     .eq("room_id", roomId)
     .order("created_at", { ascending: false })
     .limit(1)

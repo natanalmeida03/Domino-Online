@@ -2,6 +2,7 @@
 
 import { startNextRound } from "@/app/_actions/match";
 import { sessionUserId } from "@/app/_actions/player-session";
+import { isAway, turnLimitSeconds } from "@/lib/match/absence";
 import {
   finishRound,
   isTurnExpired,
@@ -67,6 +68,8 @@ type LoadedRound = {
   matchScore: MatchScore;
   targetScore: number;
   turnTime: number | null;
+  /** Quem está na vez está sem sinal de vida (fechou a aba ou caiu a conexão). */
+  currentSeatAway: boolean;
   /** Lugar de quem fez o pedido, ou `null` se não está na rodada. */
   viewerSeat: Seat | null;
 };
@@ -109,9 +112,24 @@ async function loadRound(
 
   const hands: Tile[][] = [[], [], [], []];
   let viewerSeat: Seat | null = null;
+  let currentSeatUserId: string | null = null;
   for (const row of handRows ?? []) {
     hands[row.seat] = parseTiles(row.tiles);
     if (row.user_id === userId) viewerSeat = row.seat as Seat;
+    if (row.seat === round.current_seat) currentSeatUserId = row.user_id;
+  }
+
+  let currentSeatAway = false;
+  if (currentSeatUserId) {
+    const { data: player, error: playerError } = await admin
+      .from("room_players")
+      .select("last_seen_at")
+      .eq("room_id", match.room_id)
+      .eq("user_id", currentSeatUserId)
+      .maybeSingle();
+    if (playerError) throw playerError;
+    // Quem saiu da mesa no meio da rodada também conta como ausente.
+    currentSeatAway = !player || isAway(new Date(player.last_seen_at), new Date());
   }
 
   return {
@@ -130,6 +148,7 @@ async function loadRound(
     matchScore: [match.team0_score, match.team1_score],
     targetScore: room.target_score,
     turnTime: room.turn_time,
+    currentSeatAway,
     viewerSeat,
   };
 }
@@ -165,7 +184,8 @@ async function submitMove(
       if (!round) return fail("not_found");
       if (round.viewerSeat === null) return fail("not_member");
       if (round.status !== "playing") return fail("round_over");
-      if (options.timeout && !isTurnExpired(round.turnStartedAt, round.turnTime, new Date())) {
+      const turnLimit = turnLimitSeconds(round.turnTime, round.currentSeatAway);
+      if (options.timeout && !isTurnExpired(round.turnStartedAt, turnLimit, new Date())) {
         return fail("not_expired");
       }
 
@@ -197,7 +217,7 @@ async function submitMove(
         p_current_seat: turn.state.currentSeat,
         p_hands: turn.state.hands as unknown as Json,
         ...(result === null ? {} : { p_result: result }),
-        ...(options.timeout && round.turnTime !== null ? { p_timeout_seconds: round.turnTime } : {}),
+        ...(options.timeout && turnLimit !== null ? { p_timeout_seconds: turnLimit } : {}),
       });
       if (error) throw error;
 
@@ -255,13 +275,11 @@ export async function passTurn(roundId: string): Promise<MoveActionResult> {
 
 /**
  * O tempo da vez acabou: o servidor joga a primeira peça válida de quem está na vez, ou
- * passa. Qualquer jogador da mesa pode pedir; o banco confere o tempo com o próprio relógio
- * e a versão da rodada, então vários pedidos juntos geram uma jogada só.
+ * passa. No tempo livre isso só vale para quem está ausente (sem sinal de vida), para a
+ * partida não travar esperando quem fechou a aba. Qualquer jogador da mesa pode pedir; o
+ * banco confere o tempo com o próprio relógio e a versão da rodada, então vários pedidos
+ * juntos geram uma jogada só.
  */
 export async function claimTurnTimeout(roundId: string): Promise<MoveActionResult> {
-  return submitMove(
-    roundId,
-    ({ state, turnTime }) => (turnTime === null ? "not_expired" : timeoutMove(state)),
-    { timeout: true },
-  );
+  return submitMove(roundId, ({ state }) => timeoutMove(state), { timeout: true });
 }

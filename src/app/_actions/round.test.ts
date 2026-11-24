@@ -46,6 +46,8 @@ function setup(hands: [number, number][][], overrides: Row = {}) {
     },
     matches: { room_id: "mesa-1", team0_score: 2, team1_score: 1 },
     rooms: { target_score: 3, turn_time: 30 },
+    // Quem está na vez deu sinal de vida agora.
+    room_players: { last_seen_at: new Date().toISOString() },
   };
   lists = {
     hands: hands.map((tiles, seat) => ({ seat, user_id: players[seat], tiles })),
@@ -262,6 +264,29 @@ describe("claimTurnTimeout", () => {
       turn_started_at: new Date(Date.now() - 600_000).toISOString(),
     });
     single.rooms = { target_score: 3, turn_time: null };
+    await expect(claimTurnTimeout(ROUND_ID)).resolves.toMatchObject({ error: "not_expired" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("no tempo livre, joga no lugar de quem está ausente depois do tempo da vez", async () => {
+    setup([[[0, 0], [2, 3]], [[1, 3]], [[2, 2]], [[5, 5]]], {
+      turn_started_at: new Date(Date.now() - 31_000).toISOString(),
+    });
+    single.rooms = { target_score: 3, turn_time: null };
+    single.room_players = { last_seen_at: new Date(Date.now() - 60_000).toISOString() };
+
+    await expect(claimTurnTimeout(ROUND_ID)).resolves.toEqual({ ok: true });
+    expect(recordArgs()).toMatchObject({
+      p_timeout_seconds: 30,
+      p_moves: [{ seat: 0, type: "play", tile: [2, 3], side: "left" }],
+    });
+  });
+
+  it("no tempo livre, espera o tempo da vez mesmo com o jogador ausente", async () => {
+    setup([[[2, 3]], [[1, 3]], [[2, 2]], [[5, 5]]]);
+    single.rooms = { target_score: 3, turn_time: null };
+    single.room_players = { last_seen_at: new Date(Date.now() - 60_000).toISOString() };
+
     await expect(claimTurnTimeout(ROUND_ID)).resolves.toMatchObject({ error: "not_expired" });
     expect(rpc).not.toHaveBeenCalled();
   });

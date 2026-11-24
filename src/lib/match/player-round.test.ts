@@ -42,7 +42,7 @@ const finishedRow = {
   final_hands: [[[0, 1]], [[2, 2]], [[3, 4]], []],
 };
 
-const matchRow = { id: "partida-1", status: "playing" as const, team0_score: 1, team1_score: 2, winner_team: null };
+const matchRow = { id: "partida-1", status: "playing" as const, team0_score: 1, team1_score: 2, winner_team: null, forfeit_seat: null };
 
 describe("conversão das linhas do banco", () => {
   it("aceita só peças [a, b] com valores de 0 a 6", () => {
@@ -104,7 +104,15 @@ describe("conversão das linhas do banco", () => {
       status: "finished",
       score: [1, 2],
       winnerTeam: 1,
+      forfeitSeat: null,
     });
+  });
+
+  it("guarda quem abandonou a partida no W.O.", () => {
+    expect(
+      toPublicMatch({ ...matchRow, status: "finished", winner_team: 0, forfeit_seat: 3 }),
+    ).toMatchObject({ winnerTeam: 0, forfeitSeat: 3 });
+    expect(() => toPublicMatch({ ...matchRow, forfeit_seat: 4 })).toThrow();
   });
 });
 
