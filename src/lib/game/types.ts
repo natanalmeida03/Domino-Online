@@ -24,6 +24,11 @@ export interface Board {
   readonly tiles: readonly Tile[];
   /** Peça obrigatória da saída (o 6|6 na primeira rodada), ou `null` se qualquer peça serve. */
   readonly openingTile: Tile | null;
+  /**
+   * Posição da primeira peça jogada (a saída) em `tiles`: quantas peças entraram na ponta
+   * esquerda depois dela. Sem o campo (mesas antigas), vale 0. Serve só para desenhar a mesa.
+   */
+  readonly anchor?: number;
 }
 
 export type Move =

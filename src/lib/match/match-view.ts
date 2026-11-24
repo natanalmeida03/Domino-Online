@@ -83,8 +83,9 @@ export function passesSinceLastPlay(
 }
 
 /**
- * Pontas em que a peça pode ser jogada. Se as duas pontas dão no mesmo (mesa vazia ou
- * pontas iguais), devolve uma só, para não perguntar à toa.
+ * Pontas em que a peça pode ser jogada. Se as duas pontas dão no mesmo (mesa vazia, pontas
+ * iguais ou a última peça da mão, que bate e encerra a rodada do mesmo jeito), devolve uma só,
+ * para não perguntar à toa.
  */
 export function sidesFor(hand: Hand, board: Board, tile: Tile): Side[] {
   const sides = getValidMoves(hand, board)
@@ -92,6 +93,7 @@ export function sidesFor(hand: Hand, board: Board, tile: Tile): Side[] {
     .map((move) => move.side);
   const ends = getEnds(board);
   if (sides.length === 2 && ends !== null && ends[0] === ends[1]) return ["left"];
+  if (sides.length === 2 && hand.length === 1) return ["left"];
   return sides;
 }
 

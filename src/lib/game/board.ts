@@ -34,7 +34,7 @@ export function placeTile(board: Board, tile: Tile, side: Side): Board {
   }
   if (side === "left") {
     const oriented: Tile = tile[1] === ends[0] ? tile : [tile[1], tile[0]];
-    return { ...board, tiles: [oriented, ...board.tiles] };
+    return { ...board, tiles: [oriented, ...board.tiles], anchor: (board.anchor ?? 0) + 1 };
   }
   const oriented: Tile = tile[0] === ends[1] ? tile : [tile[1], tile[0]];
   return { ...board, tiles: [...board.tiles, oriented] };

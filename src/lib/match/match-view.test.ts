@@ -79,7 +79,7 @@ describe("sidesFor", () => {
   const board = { tiles: [[3, 3], [3, 5]] as [number, number][], openingTile: null };
 
   it("diz em quais pontas a peça encaixa", () => {
-    expect(sidesFor([[3, 5]], board, [3, 5])).toEqual(["left", "right"]);
+    expect(sidesFor([[3, 5], [0, 0]], board, [3, 5])).toEqual(["left", "right"]);
     expect(sidesFor([[1, 3]], board, [1, 3])).toEqual(["left"]);
     expect(sidesFor([[0, 0]], board, [0, 0])).toEqual([]);
   });
@@ -88,5 +88,13 @@ describe("sidesFor", () => {
     const sameEnds = { tiles: [[4, 4]] as [number, number][], openingTile: null };
     expect(sidesFor([[4, 6]], sameEnds, [4, 6])).toEqual(["left"]);
     expect(sidesFor([[6, 6]], { tiles: [], openingTile: [6, 6] }, [6, 6])).toEqual(["left"]);
+  });
+
+  it("não pergunta a ponta na batida, que pontua igual dos dois lados", () => {
+    // Última peça: batida nas duas pontas.
+    expect(sidesFor([[3, 5]], board, [3, 5])).toEqual(["left"]);
+    // Última peça, bucha nas duas pontas.
+    const doubleEnds = { tiles: [[4, 2], [2, 4]] as [number, number][], openingTile: null };
+    expect(sidesFor([[4, 4]], doubleEnds, [4, 4])).toEqual(["left"]);
   });
 });

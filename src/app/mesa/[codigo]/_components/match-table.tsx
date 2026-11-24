@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import type { SeatedPlayer } from "@/app/_actions/room-view";
 import { DominoTile } from "@/app/_components/domino-tile";
 import { IconButton } from "@/app/_components/icon-button";
@@ -240,6 +240,25 @@ export function MatchTable({
     buttons[(current + step + buttons.length) % buttons.length].focus();
   }
 
+  function sideButton(
+    tile: Tile,
+    side: Side,
+    [left, right]: readonly [number, number],
+    ref?: RefObject<HTMLButtonElement | null>,
+  ) {
+    return (
+      <button
+        key={side}
+        ref={ref}
+        type="button"
+        onClick={() => play(tile, side)}
+        className={`h-11 flex-1 rounded-lg border border-table-accent bg-mustard/15 px-2 text-[14px] font-semibold whitespace-nowrap sm:text-[15px] text-table-accent hover:bg-mustard/25 ${focusRing}`}
+      >
+        Na ponta do {side === "left" ? left : right}
+      </button>
+    );
+  }
+
   function isOffline(s: Seat) {
     const player = players.find((p) => p.seat === s);
     return player !== undefined && (offlineIds?.has(player.userId) ?? false);
@@ -437,17 +456,8 @@ export function MatchTable({
             onKeyDown={(event) => event.key === "Escape" && setChoosing(null)}
             className="flex flex-wrap gap-2"
           >
-            {choiceSides.map((side, index) => (
-              <button
-                key={side}
-                ref={index === 0 ? firstSide : undefined}
-                type="button"
-                onClick={() => play(activeChoice, side)}
-                className={`h-11 flex-1 rounded-lg border border-table-accent bg-mustard/15 px-2 text-[14px] font-semibold whitespace-nowrap sm:text-[15px] text-table-accent hover:bg-mustard/25 ${focusRing}`}
-              >
-                Na ponta do {side === "left" ? ends[0] : ends[1]}
-              </button>
-            ))}
+            {/* Uma ponta de cada lado e o "Cancelar" no meio, longe dos dois. */}
+            {sideButton(activeChoice, choiceSides[0], ends, firstSide)}
             <button
               type="button"
               onClick={() => setChoosing(null)}
@@ -455,6 +465,7 @@ export function MatchTable({
             >
               Cancelar
             </button>
+            {sideButton(activeChoice, choiceSides[1], ends)}
           </div>
         ) : null}
 
