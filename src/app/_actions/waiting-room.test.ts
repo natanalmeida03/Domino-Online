@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RoomView } from "./room-view";
 import {
+  addBot,
   getRoomView,
   leaveRoom,
   movePlayer,
   playAgain,
   removePlayer,
+  setBotLevel,
   setReady,
   startMatch,
   updateRules,
@@ -25,6 +27,9 @@ function query(table: string, op: string, payload?: unknown) {
   const builder = {
     eq: (column: string, value: unknown) => (call.filters.push(["eq", column, value]), builder),
     is: (column: string, value: unknown) => (call.filters.push(["is", column, value]), builder),
+    not: (column: string, op: string, value: unknown) => (
+      call.filters.push(["not", `${column} ${op}`, value]), builder
+    ),
     then: (resolve: (value: Result) => unknown, reject: (reason: unknown) => unknown) =>
       Promise.resolve(updateResult).then(resolve, reject),
   };
@@ -279,6 +284,70 @@ describe("ações da sala de espera", () => {
     const result = await setReady("K7P4XM", true);
     expect(result.error).toMatch(/Não foi possível/);
     expect(result.view.kind).toBe("waiting");
+  });
+
+  describe("bots", () => {
+    const BOT_ID = "33333333-3333-4333-8333-333333333333";
+    const bot: RoomPlayer = { ...player(`bot:${BOT_ID}`, 3, true), name: "Bot Zé", botLevel: "medium" };
+
+    it("addBot coloca o bot na cadeira livre do time com add_bot", async () => {
+      rpc.mockResolvedValue({ data: "ok", error: null });
+      const result = await addBot("K7P4XM", 1, "hard");
+
+      expect(result.error).toBeUndefined();
+      const [, args] = rpc.mock.calls.find(([fn]) => fn === "add_bot")!;
+      expect(args).toMatchObject({ p_room_id: "mesa-1", p_user_id: "host", p_seat: 3, p_level: "hard" });
+      expect(args.p_name).toMatch(/^Bot /);
+    });
+
+    it("addBot só vale para o anfitrião e com cadeira livre", async () => {
+      sessionUserId.mockResolvedValue("lu");
+      expect((await addBot("K7P4XM", 1, "easy")).error).toMatch(/anfitrião/);
+
+      sessionUserId.mockResolvedValue("host");
+      expect((await addBot("K7P4XM", 0, "easy")).error).toMatch(/lugar livre/);
+      expect(rpc).not.toHaveBeenCalledWith("add_bot", expect.anything());
+    });
+
+    it("addBot avisa quando a cadeira acabou de ser ocupada", async () => {
+      rpc.mockResolvedValue({ data: "seat_taken", error: null });
+      expect((await addBot("K7P4XM", 1, "easy")).error).toMatch(/ocupado/);
+    });
+
+    it("removePlayer tira o bot com remove_bot", async () => {
+      loadRoomView.mockResolvedValue(waiting("host", [...threePlayers, bot]));
+      await removePlayer("K7P4XM", bot.userId);
+      expect(rpc).toHaveBeenCalledWith("remove_bot", {
+        p_room_id: "mesa-1",
+        p_user_id: "host",
+        p_bot_id: BOT_ID,
+      });
+      expect(rpc).not.toHaveBeenCalledWith("leave_room", expect.anything());
+    });
+
+    it("movePlayer troca o bot de time pela linha dele", async () => {
+      loadRoomView.mockResolvedValue(waiting("host", [player("host", 0), bot]));
+      await movePlayer("K7P4XM", bot.userId, 0);
+      expect(updatesTo("room_players")[0]).toMatchObject({
+        payload: { seat: 2 },
+        filters: expect.arrayContaining([["eq", "id", BOT_ID]]),
+      });
+    });
+
+    it("setBotLevel muda o nível só para o anfitrião", async () => {
+      loadRoomView.mockResolvedValue(waiting("host", [player("host", 0), bot]));
+      await setBotLevel("K7P4XM", bot.userId, "easy");
+      expect(updatesTo("room_players")[0]).toMatchObject({
+        payload: { bot_level: "easy" },
+        filters: expect.arrayContaining([["eq", "id", BOT_ID]]),
+      });
+
+      calls.length = 0;
+      sessionUserId.mockResolvedValue("lu");
+      loadRoomView.mockResolvedValue(waiting("lu", [player("host", 0), player("lu", 2), bot]));
+      expect((await setBotLevel("K7P4XM", bot.userId, "hard")).error).toMatch(/anfitrião/);
+      expect(calls).toHaveLength(0);
+    });
   });
 
   it("leaveRoom tira o próprio jogador com leave_room", async () => {

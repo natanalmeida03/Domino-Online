@@ -10,6 +10,8 @@ type TeamSlotProps = {
   isDropTarget?: boolean;
   /** Cartões dos jogadores (`<li>`). */
   children: ReactNode;
+  /** Coloca um bot no lugar livre (só o anfitrião recebe). */
+  onAddBot?: () => void;
 };
 
 /** Área de um time, com a ocupação e as vagas livres. */
@@ -20,6 +22,7 @@ export function TeamSlot({
   occupied,
   isDropTarget = false,
   children,
+  onAddBot,
 }: TeamSlotProps) {
   const headingId = `team-${team}-label`;
   const free = Math.max(0, capacity - occupied);
@@ -52,7 +55,18 @@ export function TeamSlot({
             }`}
           >
             <span className="text-[15px] font-medium">Lugar livre</span>
-            <span className="text-[10px]">Arraste um jogador para cá</span>
+            {onAddBot ? (
+              <button
+                type="button"
+                onClick={onAddBot}
+                aria-label={`Adicionar bot ao ${label.toLowerCase()}`}
+                className="mt-0.5 rounded-full border border-mustard/60 px-3 py-1 text-[11px] font-bold text-mustard transition-colors hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mustard"
+              >
+                <span aria-hidden>+ </span>Adicionar bot
+              </button>
+            ) : (
+              <span className="text-[10px]">Arraste um jogador para cá</span>
+            )}
           </li>
         ))}
       </ul>

@@ -83,6 +83,39 @@ describe("toWaitingRoomState", () => {
   });
 });
 
+describe("bots na sala", () => {
+  const BOT_ID = "33333333-3333-4333-8333-333333333333";
+
+  it("usa a chave bot:id, o nome do bot e marca como pronto", () => {
+    const state = toWaitingRoomState(
+      room,
+      [
+        { user_id: "lu", seat: 0, is_ready: false },
+        { id: BOT_ID, user_id: null, seat: 1, is_ready: false, bot_level: "hard", bot_name: "Bot Zé" },
+      ],
+      names,
+    );
+    expect(state.players[1]).toEqual({
+      userId: `bot:${BOT_ID}`,
+      name: "Bot Zé",
+      team: 1,
+      seat: 1,
+      isReady: true,
+      isConnected: true,
+      botLevel: "hard",
+    });
+  });
+
+  it("bot aparece sempre conectado", () => {
+    const state = toWaitingRoomState(
+      room,
+      [{ id: BOT_ID, user_id: null, seat: 1, is_ready: true, bot_level: "easy", bot_name: "Bot Lia" }],
+      names,
+    );
+    expect(withPresence(state, new Set(), "lu").players[0].isConnected).toBe(true);
+  });
+});
+
 describe("withPresence", () => {
   const state = toWaitingRoomState(
     room,

@@ -4,6 +4,7 @@ import { startNextRound } from "@/app/_actions/match";
 import { sessionUserId } from "@/app/_actions/player-session";
 import { isAway, turnLimitSeconds } from "@/lib/match/absence";
 import {
+  createCryptoRng,
   finishRound,
   isTurnExpired,
   resolveTurn,
@@ -16,6 +17,7 @@ import {
   type Side,
   type Tile,
 } from "@/lib/game";
+import { chooseMove, isBotLevel, type BotLevel } from "@/lib/game/bot";
 import { parseBoard, parseTile, parseTiles } from "@/lib/match/player-round";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
@@ -30,6 +32,7 @@ export type MoveActionError =
   | "not_member"
   | "not_expired"
   | "conflict"
+  | "not_bot"
   | "unknown";
 
 export type MoveActionResult =
@@ -47,6 +50,7 @@ const MESSAGES: Record<MoveActionError, string> = {
   not_member: "Você não está nesta partida.",
   not_expired: "O tempo da vez ainda não acabou.",
   conflict: "Outra jogada entrou antes da sua. Tente de novo.",
+  not_bot: "Não é a vez de um bot.",
   unknown: "Não foi possível fazer a jogada. Tente de novo.",
 };
 
@@ -72,6 +76,10 @@ type LoadedRound = {
   currentSeatAway: boolean;
   /** Lugar de quem fez o pedido, ou `null` se não está na rodada. */
   viewerSeat: Seat | null;
+  /** Nível do bot em cada lugar (`null` = pessoa). */
+  botLevels: (BotLevel | null)[];
+  /** Jogadas e passes da rodada, do primeiro ao último (só carregado para a vez do bot). */
+  history: Move[];
 };
 
 /** Carrega a rodada, todas as mãos e o placar com o cliente administrativo. */
@@ -79,6 +87,7 @@ async function loadRound(
   admin: AdminClient,
   roundId: string,
   userId: string,
+  options: { history?: boolean } = {},
 ): Promise<LoadedRound | null> {
   const { data: round, error: roundError } = await admin
     .from("rounds")
@@ -119,6 +128,36 @@ async function loadRound(
     if (row.seat === round.current_seat) currentSeatUserId = row.user_id;
   }
 
+  const { data: botRows, error: botsError } = await admin
+    .from("room_players")
+    .select("seat, bot_level")
+    .eq("room_id", match.room_id)
+    .is("left_at", null)
+    .not("bot_level", "is", null);
+  if (botsError) throw botsError;
+  const botLevels: (BotLevel | null)[] = [null, null, null, null];
+  for (const row of botRows ?? []) {
+    if (isBotLevel(row.bot_level)) botLevels[row.seat] = row.bot_level;
+  }
+
+  const history: Move[] = [];
+  if (options.history) {
+    const { data: moveRows, error: movesError } = await admin
+      .from("moves")
+      .select("seat, type, tile, side")
+      .eq("round_id", roundId)
+      .order("id", { ascending: true });
+    if (movesError) throw movesError;
+    for (const row of moveRows ?? []) {
+      const seat = row.seat as Seat;
+      history.push(
+        row.type === "play" && row.side
+          ? { type: "play", seat, tile: parseTile(row.tile), side: row.side }
+          : { type: "pass", seat },
+      );
+    }
+  }
+
   let currentSeatAway = false;
   if (currentSeatUserId) {
     const { data: player, error: playerError } = await admin
@@ -150,6 +189,8 @@ async function loadRound(
     turnTime: room.turn_time,
     currentSeatAway,
     viewerSeat,
+    botLevels,
+    history,
   };
 }
 
@@ -169,7 +210,7 @@ type Decide = (round: LoadedRound) => Move | MoveActionError;
 async function submitMove(
   roundId: string,
   decide: Decide,
-  options: { timeout?: boolean } = {},
+  options: { timeout?: boolean; bot?: boolean; expectedMoveCount?: number } = {},
 ): Promise<MoveActionResult> {
   if (!UUID.test(roundId)) return fail("not_found");
 
@@ -180,10 +221,15 @@ async function submitMove(
     const admin = createAdminClient();
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const round = await loadRound(admin, roundId, userId);
+      const round = await loadRound(admin, roundId, userId, { history: options.bot });
       if (!round) return fail("not_found");
       if (round.viewerSeat === null) return fail("not_member");
       if (round.status !== "playing") return fail("round_over");
+      // A jogada do bot vale só para a vez que a tela viu: se outra jogada entrou antes,
+      // não joga de novo no lugar do bot seguinte.
+      if (options.expectedMoveCount !== undefined && round.moveCount !== options.expectedMoveCount) {
+        return fail("conflict");
+      }
       const turnLimit = turnLimitSeconds(round.turnTime, round.currentSeatAway);
       if (options.timeout && !isTurnExpired(round.turnStartedAt, turnLimit, new Date())) {
         return fail("not_expired");
@@ -232,6 +278,7 @@ async function submitMove(
           }
           return { ok: true };
         case "conflict":
+          if (options.expectedMoveCount !== undefined) return fail("conflict");
           continue;
         case "round_over":
           return fail("round_over");
@@ -282,4 +329,29 @@ export async function passTurn(roundId: string): Promise<MoveActionResult> {
  */
 export async function claimTurnTimeout(roundId: string): Promise<MoveActionResult> {
   return submitMove(roundId, ({ state }) => timeoutMove(state), { timeout: true });
+}
+
+/**
+ * Vez de um bot: o servidor escolhe a jogada com a estratégia do nível dele, só com o que
+ * o bot pode saber (a mão dele, a mesa e o histórico), e grava pelo mesmo caminho das
+ * jogadas humanas. Qualquer pessoa da mesa pode pedir, informando a versão da rodada que
+ * viu (`moveCount`); pedidos repetidos da mesma vez geram uma jogada só.
+ */
+export async function playBotTurn(roundId: string, moveCount: number): Promise<MoveActionResult> {
+  if (!Number.isInteger(moveCount) || moveCount < 0) return fail("invalid_input");
+
+  return submitMove(
+    roundId,
+    ({ state, botLevels, history }) => {
+      const seat = state.currentSeat;
+      const level = botLevels[seat];
+      if (!level) return "not_bot";
+      return chooseMove(
+        { seat, hand: state.hands[seat], board: state.board, history },
+        level,
+        createCryptoRng(),
+      );
+    },
+    { bot: true, expectedMoveCount: moveCount },
+  );
 }

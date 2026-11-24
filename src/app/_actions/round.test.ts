@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { claimTurnTimeout, passTurn, playTile } from "./round";
+import { claimTurnTimeout, passTurn, playBotTurn, playTile } from "./round";
 
 const ROUND_ID = "0b6f5f7e-6a43-4c55-9d1b-2f0c7a1e9b21";
 
@@ -18,6 +18,9 @@ const admin = {
     const builder = {
       select: () => builder,
       eq: () => builder,
+      is: () => builder,
+      not: () => builder,
+      order: () => builder,
       maybeSingle: async () => ({ data: single[table] ?? null, error: null }),
       then: (resolve: (value: unknown) => void) => resolve({ data: lists[table] ?? [], error: null }),
     };
@@ -300,5 +303,61 @@ describe("claimTurnTimeout", () => {
       error: null,
     });
     await expect(claimTurnTimeout(ROUND_ID)).resolves.toMatchObject({ error: "not_expired" });
+  });
+});
+
+describe("playBotTurn", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sessionUserId.mockResolvedValue("ana");
+    startNextRound.mockResolvedValue({ ok: true, roundId: "r2" });
+    rpc.mockResolvedValue({
+      data: [{ status: "ok", round_finished: false, match_finished: false }],
+      error: null,
+    });
+    // Vez do lugar 1, que é um bot. A Ana (lugar 0) pede a jogada.
+    setup(
+      [
+        [[0, 0], [5, 5]],
+        [[3, 1], [2, 6]],
+        [[4, 5], [6, 6]],
+        [[0, 1]],
+      ],
+      { current_seat: 1 },
+    );
+    lists.room_players = [{ seat: 1, bot_level: "easy" }];
+    lists.moves = [{ seat: 0, type: "play", tile: [3, 3], side: "left" }];
+  });
+
+  it("joga uma peça válida pelo bot na vez dele", async () => {
+    await expect(playBotTurn(ROUND_ID, 1)).resolves.toEqual({ ok: true });
+    const args = recordArgs();
+    expect(args).toMatchObject({ p_expected_move_count: 1 });
+    expect((args.p_moves as unknown[])[0]).toMatchObject({ seat: 1, type: "play", tile: [3, 1] });
+  });
+
+  it("não joga se a vez não é de um bot", async () => {
+    lists.room_players = [];
+    await expect(playBotTurn(ROUND_ID, 1)).resolves.toMatchObject({ error: "not_bot" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("não joga de novo se outra jogada já entrou", async () => {
+    await expect(playBotTurn(ROUND_ID, 0)).resolves.toMatchObject({ error: "conflict" });
+    expect(rpc).not.toHaveBeenCalled();
+
+    rpc.mockResolvedValue({ data: [{ status: "conflict" }], error: null });
+    await expect(playBotTurn(ROUND_ID, 1)).resolves.toMatchObject({ error: "conflict" });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("só quem está na mesa pode pedir", async () => {
+    sessionUserId.mockResolvedValue("estranho");
+    await expect(playBotTurn(ROUND_ID, 1)).resolves.toMatchObject({ error: "not_member" });
+  });
+
+  it("recusa versão inválida", async () => {
+    await expect(playBotTurn(ROUND_ID, -1)).resolves.toMatchObject({ error: "invalid_input" });
   });
 });

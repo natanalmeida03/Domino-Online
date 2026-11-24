@@ -2,13 +2,16 @@
 
 import { sessionUserId } from "@/app/_actions/player-session";
 import { loadRoomView, type RoomView } from "@/app/_actions/room-view";
+import { botIdFromKey } from "@/lib/room/player-key";
 import { isValidRoomCode } from "@/lib/room/room-code";
 import { roomColumnsFromRules } from "@/lib/room/room-snapshot";
 import {
+  canAddBot,
   canChangeFormat,
   canMovePlayer,
   canRemovePlayer,
   clampTargetScore,
+  freeSeats,
   getStartStatus,
   movePlayerToTeam,
   reseatPlayers,
@@ -16,6 +19,7 @@ import {
   type Team,
 } from "@/lib/room/waiting-room";
 import { createCryptoRng, dealRound } from "@/lib/game";
+import { isBotLevel, pickBotName, type BotLevel } from "@/lib/game/bot";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 
@@ -31,6 +35,30 @@ const GENERIC_ERROR = "Não foi possível atualizar a mesa agora. Tente de novo.
 const UNIQUE_VIOLATION = "23505";
 
 class RoomActionError extends Error {}
+
+type PlayerRowUpdate = { seat?: number; is_ready?: boolean; bot_level?: BotLevel };
+
+/**
+ * Atualiza a linha de um jogador presente pela chave: pessoas pelo `user_id`, bots pelo id
+ * da linha (`bot:<id>`).
+ */
+async function updatePlayerRow(
+  admin: AdminClient,
+  roomId: string,
+  key: string,
+  values: PlayerRowUpdate,
+) {
+  const botId = botIdFromKey(key);
+  const query = admin
+    .from("room_players")
+    .update(values)
+    .eq("room_id", roomId)
+    .is("left_at", null);
+  const { error } = await (botId
+    ? query.eq("id", botId).not("bot_level", "is", null)
+    : query.eq("user_id", key));
+  return error;
+}
 
 async function currentView(admin: AdminClient, code: string): Promise<RoomView> {
   if (!isValidRoomCode(code)) return { kind: "not-found" };
@@ -108,12 +136,7 @@ export async function movePlayer(
       throw new RoomActionError("Não há lugar livre nesse time.");
     }
 
-    const { error } = await admin
-      .from("room_players")
-      .update({ seat: target.seat })
-      .eq("room_id", roomId)
-      .eq("user_id", userId)
-      .is("left_at", null);
+    const error = await updatePlayerRow(admin, roomId, userId, { seat: target.seat });
     if (error?.code === UNIQUE_VIOLATION) {
       throw new RoomActionError("Esse lugar acabou de ser ocupado. Tente de novo.");
     }
@@ -127,7 +150,75 @@ export async function removePlayer(code: string, userId: string): Promise<RoomAc
     if (!canRemovePlayer(room, viewerId, userId)) {
       throw new RoomActionError("Só o anfitrião pode remover jogadores.");
     }
+    const botId = botIdFromKey(userId);
+    if (botId) {
+      const { error } = await admin.rpc("remove_bot", {
+        p_room_id: roomId,
+        p_user_id: viewerId,
+        p_bot_id: botId,
+      });
+      if (error) throw error;
+      return;
+    }
     const { error } = await admin.rpc("leave_room", { p_room_id: roomId, p_user_id: userId });
+    if (error) throw error;
+  });
+}
+
+/** O anfitrião coloca um bot na primeira cadeira livre do time. */
+export async function addBot(code: string, team: Team, level: BotLevel): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
+    if (viewerId !== room.hostId) {
+      throw new RoomActionError("Só o anfitrião pode adicionar bots.");
+    }
+    const target: Team = team === 1 ? 1 : 0;
+    if (!isBotLevel(level)) throw new RoomActionError("Nível de bot inválido.");
+    if (!canAddBot(room, viewerId, target)) {
+      throw new RoomActionError("Não há lugar livre nesse time.");
+    }
+
+    const [seat] = freeSeats(room.players, target, room.rules.format);
+    const used = room.players.filter((player) => player.botLevel).map((player) => player.name);
+    const { data, error } = await admin.rpc("add_bot", {
+      p_room_id: roomId,
+      p_user_id: viewerId,
+      p_seat: seat,
+      p_level: level,
+      p_name: pickBotName(used, createCryptoRng()),
+    });
+    if (error?.code === UNIQUE_VIOLATION) {
+      throw new RoomActionError("Esse lugar acabou de ser ocupado. Tente de novo.");
+    }
+    if (error) throw error;
+    switch (data) {
+      case "ok":
+        return;
+      case "seat_taken":
+        throw new RoomActionError("Esse lugar acabou de ser ocupado. Tente de novo.");
+      case "not_host":
+        throw new RoomActionError("Só o anfitrião pode adicionar bots.");
+      case "not_waiting":
+        return;
+      default:
+        throw new Error(`add_bot devolveu ${JSON.stringify(data)}`);
+    }
+  });
+}
+
+/** O anfitrião muda o nível de um bot da mesa. */
+export async function setBotLevel(
+  code: string,
+  botKey: string,
+  level: BotLevel,
+): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
+    if (viewerId !== room.hostId) {
+      throw new RoomActionError("Só o anfitrião pode mudar o nível dos bots.");
+    }
+    if (!botIdFromKey(botKey) || !isBotLevel(level)) {
+      throw new RoomActionError("Bot inválido.");
+    }
+    const error = await updatePlayerRow(admin, roomId, botKey, { bot_level: level });
     if (error) throw error;
   });
 }
@@ -157,12 +248,7 @@ export async function updateRules(code: string, rules: HouseRules): Promise<Room
       for (const player of reseatPlayers(room.players, next.format)) {
         const before = room.players.find((p) => p.userId === player.userId);
         if (before?.seat === player.seat) continue;
-        const { error } = await admin
-          .from("room_players")
-          .update({ seat: player.seat })
-          .eq("room_id", roomId)
-          .eq("user_id", player.userId)
-          .is("left_at", null);
+        const error = await updatePlayerRow(admin, roomId, player.userId, { seat: player.seat });
         if (error) throw error;
       }
     }

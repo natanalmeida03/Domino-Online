@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
+import { BOT_LEVEL_LABELS, BOT_LEVELS, DEFAULT_BOT_LEVEL, type BotLevel } from "@/lib/game/bot";
 import {
+  canAddBot,
   canChangeFormat,
   canMovePlayer,
   canRemovePlayer,
@@ -37,6 +39,10 @@ export type WaitingRoomProps = {
   onRulesChange: (rules: Rules) => void;
   onStart: () => void;
   onLeave: () => void;
+  /** O anfitrião coloca um bot no lugar livre do time. */
+  onAddBot?: (team: Team, level: BotLevel) => void;
+  /** O anfitrião muda o nível de um bot (pela chave do bot). */
+  onSetBotLevel?: (userId: string, level: BotLevel) => void;
 };
 
 type DragState = {
@@ -64,6 +70,8 @@ export function WaitingRoom({
   onRulesChange,
   onStart,
   onLeave,
+  onAddBot,
+  onSetBotLevel,
 }: WaitingRoomProps) {
   const { players, rules } = room;
   const isHost = viewerId === room.hostId;
@@ -150,11 +158,22 @@ export function WaitingRoom({
         onSelect: () => moveTo(player, other),
       });
     }
+    const botLevel = player.botLevel;
+    if (botLevel && isHost && onSetBotLevel) {
+      for (const level of BOT_LEVELS) {
+        if (level === botLevel) continue;
+        actions.push({
+          label: `Nível ${BOT_LEVEL_LABELS[level].toLowerCase()}`,
+          onSelect: () => onSetBotLevel(player.userId, level),
+        });
+      }
+    }
     if (canRemovePlayer(room, viewerId, player.userId)) {
       actions.push({
-        label: "Remover da mesa",
+        label: botLevel ? "Remover bot" : "Remover da mesa",
         tone: "danger",
-        onSelect: () => setPendingRemoval(player),
+        // Bot sai na hora: dá para colocar outro com um clique.
+        onSelect: () => (botLevel ? onRemovePlayer(player.userId) : setPendingRemoval(player)),
       });
     }
     return actions;
@@ -199,6 +218,11 @@ export function WaitingRoom({
                     isDropTarget={
                       !!draggedPlayer && drag?.overTeam === team && canDrop(draggedPlayer, team)
                     }
+                    onAddBot={
+                      onAddBot && canAddBot(room, viewerId, team)
+                        ? () => onAddBot(team, DEFAULT_BOT_LEVEL)
+                        : undefined
+                    }
                   >
                     {teamPlayers.map((player) => {
                       const movable = canMovePlayer(room, viewerId, player.userId);
@@ -236,6 +260,7 @@ export function WaitingRoom({
 
             <p id={MOVE_HINT_ID} className="mt-7 text-[11px] text-sage">
               Arraste pelo puxador para mudar o time de um jogador.
+              {isHost && onAddBot ? " Lugares vazios podem ser preenchidos com bots." : null}
               <span className="sr-only">
                 {" "}
                 No teclado, use as setas ou Enter no puxador, ou o menu de ações do jogador.

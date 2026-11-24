@@ -325,6 +325,39 @@ describe("WaitingRoom", () => {
     });
     expect(push).toHaveBeenCalledWith("/");
   });
+
+  describe("bots", () => {
+    it("o anfitrião preenche o lugar livre com um bot, que já fica pronto", () => {
+      render(<WaitingRoomDemo code="7K4P2" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Adicionar bot ao time 2" }));
+
+      expect(screen.getByText("4 de 4 jogadores")).toBeInTheDocument();
+      expect(within(team(2)).getByText("Bot Zé")).toBeInTheDocument();
+      expect(within(team(2)).getByText("Bot · Médio")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Adicionar bot/ })).not.toBeInTheDocument();
+    });
+
+    it("o anfitrião muda o nível e remove o bot pelo menu, sem confirmação", () => {
+      render(<WaitingRoomDemo code="7K4P2" />);
+      fireEvent.click(screen.getByRole("button", { name: "Adicionar bot ao time 2" }));
+
+      fireEvent.click(screen.getByRole("button", { name: "Ações para Bot Zé" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Nível difícil" }));
+      expect(within(team(2)).getByText("Bot · Difícil")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Ações para Bot Zé" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Remover bot" }));
+      expect(screen.queryByText("Bot Zé")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Adicionar bot ao time 2" })).toBeInTheDocument();
+    });
+
+    it("quem não é anfitrião não vê o botão de adicionar bot", () => {
+      renderRoom({ viewerId: "rafa", onAddBot: vi.fn() });
+      expect(screen.queryByRole("button", { name: /Adicionar bot/ })).not.toBeInTheDocument();
+      expect(within(team(2)).getByText("Arraste um jogador para cá")).toBeInTheDocument();
+    });
+  });
 });
 
 function renderProps(): WaitingRoomProps {

@@ -11,6 +11,7 @@ import {
   type PointerEvent,
   type Ref,
 } from "react";
+import { BOT_LEVEL_LABELS } from "@/lib/game/bot";
 import type { RoomPlayer, Team } from "@/lib/room/waiting-room";
 
 export type PlayerAction = {
@@ -162,7 +163,11 @@ export function PlayerCard({
   cardRef,
 }: PlayerCardProps) {
   const status = player.isConnected ? "Conectado" : "Desconectado";
-  const meta = isHost ? `Anfitrião · ${status}` : status;
+  const meta = player.botLevel
+    ? `Bot · ${BOT_LEVEL_LABELS[player.botLevel]}`
+    : isHost
+      ? `Anfitrião · ${status}`
+      : status;
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (!onKeyboardMove) return;

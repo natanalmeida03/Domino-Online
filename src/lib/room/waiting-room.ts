@@ -3,6 +3,8 @@
  * remoção de jogador e o que falta para a partida começar.
  */
 
+import type { BotLevel } from "@/lib/game/bot";
+
 export type Team = 0 | 1;
 
 export type GameFormat = "pairs" | "solo";
@@ -17,12 +19,15 @@ export type HouseRules = {
 };
 
 export type RoomPlayer = {
+  /** Chave do jogador: id do usuário, ou `bot:<id>` para bots (ver `player-key`). */
   userId: string;
   name: string;
   team: Team;
   seat: number;
   isReady: boolean;
   isConnected: boolean;
+  /** Preenchido só para bots: o nível de jogo. Bot está sempre pronto e conectado. */
+  botLevel?: BotLevel;
 };
 
 export type WaitingRoomState = {
@@ -74,6 +79,17 @@ export function hasFreeSeat(
   format: GameFormat,
 ): boolean {
   return playersOfTeam(players, team).length < teamCapacity(format);
+}
+
+/** Cadeiras livres do time, em ordem. */
+export function freeSeats(players: readonly RoomPlayer[], team: Team, format: GameFormat): number[] {
+  const taken = new Set(players.map((player) => player.seat));
+  return teamSeats(team, format).filter((seat) => !taken.has(seat));
+}
+
+/** Só o anfitrião coloca bots, e só se o time tem cadeira livre. */
+export function canAddBot(room: WaitingRoomState, actorId: string, team: Team): boolean {
+  return actorId === room.hostId && freeSeats(room.players, team, room.rules.format).length > 0;
 }
 
 /** O anfitrião move qualquer jogador; os demais só movem a si mesmos. */
@@ -160,7 +176,7 @@ export function getStartStatus(room: WaitingRoomState, viewerId: string): StartS
       canStart: false,
       headline:
         missing === 1 ? "Falta só mais uma cadeira." : `Faltam ${missing} cadeiras.`,
-      hint: "Compartilhe o convite para completar a mesa.",
+      hint: "Compartilhe o convite ou adicione bots para completar a mesa.",
       reason: `Aguardando mais ${missing} ${plural(missing, "jogador", "jogadores")}`,
     };
   }

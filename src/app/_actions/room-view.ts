@@ -1,11 +1,14 @@
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { toWaitingRoomState } from "@/lib/room/room-snapshot";
+import { describeRow, toWaitingRoomState } from "@/lib/room/room-snapshot";
 import type { WaitingRoomState } from "@/lib/room/waiting-room";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
-/** Jogador sentado na mesa em jogo: os nomes vêm daqui, porque o RLS só mostra o próprio perfil. */
-export type SeatedPlayer = { userId: string; seat: number; name: string };
+/**
+ * Jogador sentado na mesa em jogo: os nomes vêm daqui, porque o RLS só mostra o próprio perfil.
+ * `userId` é a chave do jogador (`bot:<id>` para bots).
+ */
+export type SeatedPlayer = { userId: string; seat: number; name: string; isBot?: boolean };
 
 /** O que a página `/mesa/[codigo]` mostra para quem está abrindo. */
 export type RoomView =
@@ -48,7 +51,7 @@ export async function loadRoomView(
 
   const { data: players, error: playersError } = await admin
     .from("room_players")
-    .select("user_id, seat, is_ready")
+    .select("id, user_id, seat, is_ready, bot_level, bot_name")
     .eq("room_id", room.id)
     .is("left_at", null);
   if (playersError) throw playersError;
@@ -56,7 +59,8 @@ export async function loadRoomView(
   if (!viewerId || !players.some((player) => player.user_id === viewerId)) {
     return { kind: "outsider" };
   }
-  const ids = [...new Set([room.host_id, ...players.map((player) => player.user_id)])];
+  const people = players.flatMap((player) => (player.user_id ? [player.user_id] : []));
+  const ids = [...new Set([room.host_id, ...people])];
   const { data: profiles, error: profilesError } = await admin
     .from("profiles")
     .select("id, display_name")
@@ -73,11 +77,10 @@ export async function loadRoomView(
       targetScore: room.target_score,
       turnTime: room.turn_time,
       players: players
-        .map((player) => ({
-          userId: player.user_id,
-          seat: player.seat,
-          name: names.get(player.user_id) ?? "Jogador",
-        }))
+        .map((player) => {
+          const { key, name, botLevel } = describeRow(player, names);
+          return { userId: key, seat: player.seat, name, ...(botLevel ? { isBot: true } : {}) };
+        })
         .sort((a, b) => a.seat - b.seat),
     };
   }

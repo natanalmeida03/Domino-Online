@@ -6,7 +6,13 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { abandonMatch, claimForfeit, heartbeat } from "@/app/_actions/absence";
 import { startNextRound } from "@/app/_actions/match";
 import type { RoomView } from "@/app/_actions/room-view";
-import { claimTurnTimeout, passTurn, playTile, type MoveActionResult } from "@/app/_actions/round";
+import {
+  claimTurnTimeout,
+  passTurn,
+  playBotTurn,
+  playTile,
+  type MoveActionResult,
+} from "@/app/_actions/round";
 import { leaveRoom, playAgain } from "@/app/_actions/waiting-room";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { teamOf, turnSecondsLeft, type Seat, type Side, type Tile } from "@/lib/game";
@@ -38,6 +44,8 @@ const TIMEOUT_RETRY_MS = 2000;
 const NEXT_ROUND_FALLBACK_MS = 3000;
 /** Espera antes de pedir de novo o W.O. ou a jogada de quem está ausente no tempo livre. */
 const ABSENCE_RETRY_MS = 10_000;
+/** "Tempo de pensar" do bot antes de a tela pedir a jogada dele ao servidor. */
+const BOT_TURN_DELAY_MS = 1200;
 
 /**
  * Partida em andamento. Cada jogador lê, com o próprio login (RLS), o estado público da
@@ -74,7 +82,13 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const lastForfeitClaim = useRef(0);
   /** Desde quando cada jogador está com a mesa fechada, segundo a Presence. */
   const [offlineSince, setOfflineSince] = useState<OfflineSince>({});
-  const playerIds = useMemo(() => players.map((player) => player.userId), [players]);
+  /** Pessoas da mesa: bots não entram na Presence, nunca ficam desconectados nem tomam W.O. */
+  const playerIds = useMemo(
+    () => players.filter((player) => !player.isBot).map((player) => player.userId),
+    [players],
+  );
+  /** Aumenta quando o pedido da jogada do bot falha, para tentar de novo. */
+  const [botRetry, setBotRetry] = useState(0);
 
   /** Recarrega; pedidos que chegam durante uma carga viram uma carga só depois. */
   const reload = useCallback(() => {
@@ -239,6 +253,33 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
       if (result.ok) reload();
     });
   }, [round, roundPlaying, secondsLeft, awayTurnOver, reload]);
+
+  // Vez de um bot: depois de um instante, pede ao servidor a jogada dele. Usa só o estado do
+  // servidor (não o otimista), com a versão da rodada: vários jogadores pedindo juntos
+  // geram uma jogada só.
+  const serverRound = serverData?.round;
+  const serverRoundId = serverRound?.id;
+  const serverMoveCount = serverRound?.moveCount;
+  const botTurn =
+    serverRound !== undefined &&
+    serverRound.status === "playing" &&
+    serverData?.match.status === "playing" &&
+    players.some((player) => player.isBot && player.seat === serverRound.currentSeat);
+  useEffect(() => {
+    if (!botTurn || serverRoundId === undefined || serverMoveCount === undefined) return;
+    const timer = setTimeout(() => {
+      void playBotTurn(serverRoundId, serverMoveCount)
+        .then((result) => {
+          const settled = ["conflict", "round_over", "not_bot"];
+          if (!result.ok && !settled.includes(result.error)) {
+            setBotRetry((count) => count + 1);
+          }
+        })
+        .catch(() => setBotRetry((count) => count + 1))
+        .finally(reload);
+    }, BOT_TURN_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [botTurn, serverRoundId, serverMoveCount, botRetry, reload]);
 
   // Quem está com a mesa fechada há tempo demais: pede o W.O. (o servidor confere o sinal de vida).
   const absentId = match?.status === "playing" ? offlineFor(offlineSince, FORFEIT_AFTER_SECONDS, now)[0] : undefined;
