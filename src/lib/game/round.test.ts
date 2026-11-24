@@ -151,16 +151,10 @@ describe("isRoundOver", () => {
     });
   });
 
-  it("jogo trancado: vence a dupla com menos pontos nas mãos", () => {
+  it("jogo trancado (fechado): ninguém vence, mesmo com menos pontos na mão", () => {
     // Pontas 6 e 6, ninguém tem 6. Dupla 0: 1 + 4 = 5; dupla 1: 3 + 5 = 8.
     const blocked = makeState([[[0, 1]], [[1, 2]], [[2, 2]], [[0, 5]]], [[6, 6]]);
-    expect(isRoundOver(blocked)).toEqual({ reason: "blocked", winnerTeam: 0, winnerSeat: 0 });
-  });
-
-  it("jogo trancado: começa a próxima o jogador da dupla vencedora com menos pontos", () => {
-    // Dupla 1: 9 + 1 = 10; dupla 0: 6 + 5 = 11. Na dupla 1, o lugar 3 tem menos pontos.
-    const blocked = makeState([[[3, 3]], [[4, 5]], [[2, 3]], [[0, 1]]], [[6, 6]]);
-    expect(isRoundOver(blocked)).toEqual({ reason: "blocked", winnerTeam: 1, winnerSeat: 3 });
+    expect(isRoundOver(blocked)).toEqual({ reason: "blocked", winnerTeam: null, winnerSeat: null });
   });
 
   it("jogo trancado empatado: ninguém vence", () => {
@@ -192,7 +186,7 @@ describe("dealRound", () => {
     expect(state.board).toEqual({ tiles: [], openingTile: null });
   });
 
-  it("depois de um trancado empatado volta a sair quem tem o 6|6", () => {
+  it("depois de um trancado volta a sair quem tem o 6|6", () => {
     const state = dealRound(createSeededRng(7), null);
     expect(state.startingSeat).toBe(holderOfDoubleSix(state));
     expect(state.board.openingTile).toEqual(DOUBLE_SIX);

@@ -9,6 +9,7 @@ import { CancelIcon, FlagIcon, PaletteIcon } from "@/app/_components/icons";
 import { canPlay, getEnds, sameTile, teamOf, type Seat, type Side, type Tile } from "@/lib/game";
 import {
   describeMove,
+  multiplierLabel,
   passesSinceLastPlay,
   seatName,
   seatsAround,
@@ -303,7 +304,15 @@ export function MatchTable({
     <div className="relative flex w-full min-w-0 flex-1 flex-col gap-3 px-4 py-5 text-table-text sm:gap-4 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0">
-          <h1 className="font-wonk font-display text-2xl leading-tight font-black">Rodada {round.number}</h1>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h1 className="font-wonk font-display text-2xl leading-tight font-black">Rodada {round.number}</h1>
+            {/* Depois de trancados seguidos a rodada vale mais (2x, 4x...). */}
+            {round.multiplier > 1 ? (
+              <span className="rounded-full bg-mustard px-2.5 py-0.5 text-[13px] font-bold text-ink">
+                Esta rodada vale {multiplierLabel(round.multiplier)}
+              </span>
+            ) : null}
+          </div>
           <p role="status" className="text-[14px] text-table-muted">
             {turnText}
             {openingText}.

@@ -3,6 +3,7 @@ import {
   describeMove,
   describeRoundEnd,
   passesSinceLastPlay,
+  multiplierLabel,
   pointsLabel,
   scoreFor,
   seatsAround,
@@ -19,10 +20,12 @@ describe("describeRoundEnd", () => {
     expect(describeRoundEnd({ ...domino, dominoType: "double_both_ends" })).toBe(
       "Batida de bucha nas duas pontas",
     );
-    expect(describeRoundEnd({ endReason: "blocked", dominoType: null, winnerTeam: 1 })).toBe("Jogo trancado");
-    expect(describeRoundEnd({ endReason: "blocked", dominoType: null, winnerTeam: null })).toBe(
-      "Jogo trancado e empatado",
-    );
+    expect(describeRoundEnd({ endReason: "blocked", dominoType: null })).toBe("Jogo trancado");
+  });
+
+  it("escreve o valor da rodada", () => {
+    expect(multiplierLabel(2)).toBe("2x");
+    expect(multiplierLabel(16)).toBe("16x");
   });
 
   it("escreve os pontos no singular e no plural", () => {

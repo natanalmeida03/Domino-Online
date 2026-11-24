@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PlayerRound, PublicRound } from "@/lib/match/player-round";
 import { MatchResult } from "./match-result";
@@ -28,6 +28,7 @@ const round: PublicRound = {
   winnerTeam: null,
   winnerSeat: null,
   points: 0,
+  multiplier: 1,
   finalHands: null,
 };
 
@@ -173,6 +174,15 @@ describe("MatchTable", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /encerrar a mesa/ }));
     expect(onCancelMatch).toHaveBeenLastCalledWith("close");
     expect(onCancelMatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("mostra quanto vale a rodada só quando ela vale mais que 1x", () => {
+    renderTable();
+    expect(screen.queryByText(/Esta rodada vale/)).not.toBeInTheDocument();
+
+    cleanup();
+    renderTable({ data: { ...data, round: { ...round, multiplier: 4 } } });
+    expect(screen.getByText("Esta rodada vale 4x")).toBeInTheDocument();
   });
 
   it("anuncia de quem é a vez e a saída com o 6|6", () => {
@@ -424,17 +434,37 @@ describe("RoundSummary", () => {
     ]);
   });
 
-  it("no trancado empatado ninguém pontua", () => {
+  it("no trancado ninguém pontua e diz quanto vale a próxima", () => {
+    const blocked: PublicRound = {
+      ...finished,
+      endReason: "blocked",
+      dominoType: null,
+      winnerTeam: null,
+      winnerSeat: null,
+      points: 0,
+    };
+    const { rerender } = render(
+      <RoundSummary round={blocked} players={players} viewerId="host" viewerTeam={0} />,
+    );
+    expect(screen.getByRole("heading", { name: "Jogo trancado" })).toBeInTheDocument();
+    expect(screen.getByText("Ninguém pontuou. A próxima vale 2x.")).toBeInTheDocument();
+
+    rerender(
+      <RoundSummary round={{ ...blocked, multiplier: 2 }} players={players} viewerId="host" viewerTeam={0} />,
+    );
+    expect(screen.getByText("Ninguém pontuou. A próxima vale 4x.")).toBeInTheDocument();
+  });
+
+  it("na batida de uma rodada que valia mais, mostra o valor", () => {
     render(
       <RoundSummary
-        round={{ ...finished, endReason: "blocked", dominoType: null, winnerTeam: null, winnerSeat: null, points: 0 }}
+        round={{ ...finished, points: 8, multiplier: 2 }}
         players={players}
         viewerId="host"
         viewerTeam={0}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Jogo trancado e empatado" })).toBeInTheDocument();
-    expect(screen.getByText("Ninguém pontuou.")).toBeInTheDocument();
+    expect(screen.getByText("Bia bateu. Eles ganharam 8 pontos (rodada valendo 2x).")).toBeInTheDocument();
   });
 });
 

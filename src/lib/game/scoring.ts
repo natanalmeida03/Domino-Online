@@ -1,7 +1,16 @@
 import { getEnds } from "./board";
 import { isRoundOver } from "./round";
 import { isDouble } from "./tiles";
-import type { Board, DominoType, MatchScore, PlayMove, RoundScore, RoundState, Team } from "./types";
+import type {
+  Board,
+  DominoType,
+  MatchScore,
+  PlayMove,
+  RoundEndReason,
+  RoundScore,
+  RoundState,
+  Team,
+} from "./types";
 
 /** Placar padrão para vencer a partida. O valor de cada mesa vem de `rooms.target_score`. */
 export const DEFAULT_TARGET_SCORE = 4;
@@ -13,8 +22,25 @@ export const DOMINO_POINTS: Readonly<Record<DominoType, number>> = {
   double_both_ends: 4,
 };
 
-/** Pontos do jogo trancado para a dupla vencedora. */
-export const BLOCKED_POINTS = 1;
+/**
+ * Maior valor que uma rodada pode ter (10 trancados seguidos). Só evita estourar o placar
+ * em uma sequência de trancados praticamente impossível; o banco usa o mesmo limite.
+ */
+export const MAX_ROUND_MULTIPLIER = 1024;
+
+/**
+ * Quanto vale a próxima rodada. O jogo trancado não dá ponto para ninguém e dobra o valor
+ * da seguinte (2x, 4x, 8x...); a batida pontua com o valor acumulado e ele volta a 1x.
+ */
+export function nextRoundMultiplier(reason: RoundEndReason, multiplier: number): number {
+  if (reason === "domino") return 1;
+  return Math.min(multiplier * 2, MAX_ROUND_MULTIPLIER);
+}
+
+/** Pontos da rodada com o valor acumulado pelos trancados anteriores. */
+export function multiplyPoints(points: number, multiplier: number): number {
+  return points * multiplier;
+}
 
 /**
  * Tipo da batida. `board` é a mesa **antes** da última peça e `lastMove` é a jogada que bateu.
@@ -40,26 +66,30 @@ function boardBeforeLastPlay(board: Board, lastPlay: PlayMove): Board {
   return { ...board, tiles };
 }
 
-/** Pontua a rodada encerrada, ou devolve `null` se ela ainda não acabou. */
-export function scoreRound(state: RoundState): RoundScore | null {
+/**
+ * Pontua a rodada encerrada, ou devolve `null` se ela ainda não acabou. `multiplier` é o
+ * valor da rodada (2x, 4x... depois de trancados seguidos); o trancado não pontua.
+ */
+export function scoreRound(state: RoundState, multiplier = 1): RoundScore | null {
   const outcome = isRoundOver(state);
   if (outcome === null) {
     return null;
   }
 
   if (outcome.reason === "blocked") {
-    return {
-      ...outcome,
-      dominoType: null,
-      points: outcome.winnerTeam === null ? 0 : BLOCKED_POINTS,
-    };
+    return { ...outcome, dominoType: null, points: 0, multiplier };
   }
 
   if (state.lastPlay === null) {
     throw new Error("Rodada batida sem a última jogada registrada.");
   }
   const dominoType = getDominoType(boardBeforeLastPlay(state.board, state.lastPlay), state.lastPlay);
-  return { ...outcome, dominoType, points: DOMINO_POINTS[dominoType] };
+  return {
+    ...outcome,
+    dominoType,
+    points: multiplyPoints(DOMINO_POINTS[dominoType], multiplier),
+    multiplier,
+  };
 }
 
 /** Soma os pontos da rodada ao placar da partida. */

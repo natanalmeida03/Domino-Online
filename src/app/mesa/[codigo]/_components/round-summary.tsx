@@ -1,6 +1,12 @@
 import type { SeatedPlayer } from "@/app/_actions/room-view";
-import { teamOf, type Seat, type Team } from "@/lib/game";
-import { describeRoundEnd, pointsLabel, seatName, tileLabel } from "@/lib/match/match-view";
+import { nextRoundMultiplier, teamOf, type Seat, type Team } from "@/lib/game";
+import {
+  describeRoundEnd,
+  multiplierLabel,
+  pointsLabel,
+  seatName,
+  tileLabel,
+} from "@/lib/match/match-view";
 import type { PublicRound } from "@/lib/match/player-round";
 
 type RoundSummaryProps = {
@@ -12,14 +18,22 @@ type RoundSummaryProps = {
   titleId?: string;
 };
 
+/** Como a rodada pontuou: quem ganhou e quanto, ou, no trancado, quanto vale a próxima. */
+function describeResult(round: PublicRound, viewerTeam: Team): string {
+  if (round.endReason === "blocked" || round.winnerTeam === null) {
+    const next = nextRoundMultiplier("blocked", round.multiplier);
+    return `Ninguém pontuou. A próxima vale ${multiplierLabel(next)}.`;
+  }
+  const points = pointsLabel(round.points);
+  const worth = round.multiplier > 1 ? ` (rodada valendo ${multiplierLabel(round.multiplier)})` : "";
+  return round.winnerTeam === viewerTeam
+    ? `Nós ganhamos ${points}${worth}.`
+    : `Eles ganharam ${points}${worth}.`;
+}
+
 /** Resumo da rodada encerrada: como terminou, quem pontuou e as peças que sobraram. */
 export function RoundSummary({ round, players, viewerId, viewerTeam, titleId }: RoundSummaryProps) {
-  const winner =
-    round.winnerTeam === null
-      ? "Ninguém pontuou."
-      : round.winnerTeam === viewerTeam
-        ? `Nós ganhamos ${pointsLabel(round.points)}.`
-        : `Eles ganharam ${pointsLabel(round.points)}.`;
+  const winner = describeResult(round, viewerTeam);
   const winnerName =
     round.endReason === "domino" && round.winnerSeat !== null
       ? seatName(players, viewerId, round.winnerSeat)

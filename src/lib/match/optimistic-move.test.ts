@@ -27,6 +27,7 @@ function makeRound(overrides: Partial<PlayerRound["round"]> = {}, hand: Tile[] |
       winnerTeam: null,
       winnerSeat: null,
       points: 0,
+      multiplier: 1,
       finalHands: null,
       ...overrides,
     },

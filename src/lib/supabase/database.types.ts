@@ -247,6 +247,7 @@ export type Database = {
           id: string
           match_id: string
           move_count: number
+          multiplier: number
           number: number
           points: number
           starting_seat: number
@@ -267,6 +268,7 @@ export type Database = {
           id?: string
           match_id: string
           move_count?: number
+          multiplier?: number
           number: number
           points?: number
           starting_seat: number
@@ -287,6 +289,7 @@ export type Database = {
           id?: string
           match_id?: string
           move_count?: number
+          multiplier?: number
           number?: number
           points?: number
           starting_seat?: number

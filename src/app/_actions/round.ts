@@ -68,6 +68,8 @@ type LoadedRound = {
   status: "playing" | "finished";
   moveCount: number;
   turnStartedAt: Date;
+  /** Valor da rodada (2x, 4x... depois de trancados seguidos), para pontuar a batida. */
+  multiplier: number;
   matchId: string;
   matchScore: MatchScore;
   targetScore: number;
@@ -91,7 +93,7 @@ async function loadRound(
 ): Promise<LoadedRound | null> {
   const { data: round, error: roundError } = await admin
     .from("rounds")
-    .select("match_id, status, board, starting_seat, current_seat, move_count, turn_started_at")
+    .select("match_id, status, board, starting_seat, current_seat, move_count, turn_started_at, multiplier")
     .eq("id", roundId)
     .maybeSingle();
   if (roundError) throw roundError;
@@ -185,6 +187,7 @@ async function loadRound(
     status: match.status === "playing" ? round.status : "finished",
     moveCount: round.move_count,
     turnStartedAt: new Date(round.turn_started_at),
+    multiplier: round.multiplier,
     matchId: round.match_id,
     matchScore: [match.team0_score, match.team1_score],
     targetScore: room.target_score,
@@ -240,7 +243,7 @@ async function submitMove(
       const move = decide(round);
       if (typeof move === "string") return fail(move);
 
-      const turn = resolveTurn(round.state, move);
+      const turn = resolveTurn(round.state, move, round.multiplier);
       if (!turn.ok) return fail(turn.error);
 
       let result: Json = null;
@@ -273,7 +276,8 @@ async function submitMove(
       switch (recorded?.status) {
         case "ok":
           if (recorded.round_finished && !recorded.match_finished) {
-            // Começa a próxima rodada (sai quem venceu). Se falhar, qualquer jogador
+            // Começa a próxima rodada (sai quem bateu, ou quem tem o 6|6 depois de um
+            // trancado). Se falhar, qualquer jogador
             // consegue começar depois, pela tela de resumo da rodada.
             const next = await startNextRound(round.matchId);
             if (!next.ok) console.error("Falha ao começar a próxima rodada:", next.error);

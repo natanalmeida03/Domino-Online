@@ -27,8 +27,9 @@ export type TurnResult =
 /**
  * Aplica a jogada e, em seguida, passa automaticamente a vez de quem não tem jogada
  * possível. Para quando alguém pode jogar ou quando a rodada acaba (batida ou trancado).
+ * `multiplier` é o valor da rodada, usado para pontuar a batida.
  */
-export function resolveTurn(state: RoundState, move: Move): TurnResult {
+export function resolveTurn(state: RoundState, move: Move, multiplier = 1): TurnResult {
   const first = applyMove(state, move);
   if (!first.ok) return first;
 
@@ -44,7 +45,7 @@ export function resolveTurn(state: RoundState, move: Move): TurnResult {
     current = next.state;
   }
 
-  return { ok: true, moves, state: current, score: scoreRound(current) };
+  return { ok: true, moves, state: current, score: scoreRound(current, multiplier) };
 }
 
 /** Jogada feita pelo servidor quando o tempo da vez acaba: a primeira peça válida, ou passa. */
@@ -71,7 +72,7 @@ export interface MatchProgress {
   readonly matchScore: MatchScore;
   /** Dupla que venceu a partida, ou `null` se a partida continua. */
   readonly matchWinner: Team | null;
-  /** Quem começa a próxima rodada (`null` depois de um trancado empatado: sai quem tem o 6|6). */
+  /** Quem começa a próxima rodada (`null` depois de um trancado: sai quem tem o 6|6). */
   readonly nextStartingSeat: Seat | null;
 }
 

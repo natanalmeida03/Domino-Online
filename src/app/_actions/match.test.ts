@@ -57,7 +57,7 @@ describe("startNextRound", () => {
     expect(new Set(args.p_hands.flat().map(([a, b]) => `${a}|${b}`)).size).toBe(28);
   });
 
-  it("depois de um trancado empatado sai quem tem o 6|6", async () => {
+  it("depois de um trancado sai quem tem o 6|6", async () => {
     tables.rounds = { id: "r1", status: "finished", winner_seat: null };
     await startNextRound(MATCH_ID);
 

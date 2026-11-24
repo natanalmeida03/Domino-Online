@@ -14,8 +14,8 @@ const GENERIC_ERROR = "Não foi possível começar a próxima rodada. Tente de n
 
 /**
  * Começa a próxima rodada da partida, depois que a atual terminou e enquanto a partida não
- * acabou. Sai quem venceu a rodada anterior (ou quem tem o 6|6, depois de um trancado
- * empatado).
+ * acabou. Sai quem bateu a rodada anterior (ou quem tem o 6|6, depois de um trancado). O
+ * valor da rodada (2x, 4x... depois de trancados seguidos) é definido pelo banco.
  *
  * Qualquer jogador da mesa pode chamar: `start_next_round()` trava a partida, então
  * chamadas ao mesmo tempo criam uma rodada só, e quem chega depois recebe a mesma rodada.

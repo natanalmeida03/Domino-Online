@@ -51,14 +51,15 @@ const DOMINO_LABELS: Readonly<Record<DominoType, string>> = {
 };
 
 /** Como a rodada terminou, para o resumo. */
-export function describeRoundEnd(
-  round: Pick<PublicRound, "endReason" | "dominoType" | "winnerTeam">,
-): string {
-  if (round.endReason === "blocked") {
-    return round.winnerTeam === null ? "Jogo trancado e empatado" : "Jogo trancado";
-  }
+export function describeRoundEnd(round: Pick<PublicRound, "endReason" | "dominoType">): string {
+  if (round.endReason === "blocked") return "Jogo trancado";
   if (round.endReason === "domino" && round.dominoType) return DOMINO_LABELS[round.dominoType];
   return "Rodada em andamento";
+}
+
+/** Valor da rodada: "2x", "4x"... */
+export function multiplierLabel(multiplier: number): string {
+  return `${multiplier}x`;
 }
 
 export function pointsLabel(points: number): string {
