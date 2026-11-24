@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   describeMove,
+  partnerSeat,
+  tilePips,
   describeRoundEnd,
   passesSinceLastPlay,
   multiplierLabel,
@@ -70,11 +72,31 @@ describe("seatsAround", () => {
 });
 
 describe("describeMove", () => {
-  it("descreve a jogada e o passe", () => {
-    expect(describeMove({ id: 1, seat: 1, type: "play", tile: [6, 3], side: "left" }, "Rafa")).toBe(
-      "Rafa jogou 6 e 3",
-    );
-    expect(describeMove({ id: 2, seat: 3, type: "pass" }, "Bia")).toBe("Bia passou");
+  it("separa o texto da peça jogada", () => {
+    expect(describeMove({ id: 1, seat: 1, type: "play", tile: [6, 3], side: "left" }, "Rafa", 0)).toEqual({
+      text: "Rafa jogou",
+      tile: [6, 3],
+      partner: false,
+    });
+    expect(describeMove({ id: 2, seat: 3, type: "pass" }, "Bia", 0)).toEqual({
+      text: "Bia passou",
+      tile: null,
+      partner: false,
+    });
+  });
+
+  it("marca as jogadas do parceiro, que fica em frente", () => {
+    expect(describeMove({ id: 1, seat: 2, type: "play", tile: [6, 6], side: "left" }, "Lu", 0).partner).toBe(true);
+    expect(describeMove({ id: 2, seat: 1, type: "pass" }, "Rafa", 3).partner).toBe(true);
+    expect(describeMove({ id: 3, seat: 0, type: "pass" }, "Você", 0).partner).toBe(false);
+  });
+});
+
+describe("tilePips e partnerSeat", () => {
+  it("dá os valores da peça e o lugar em frente", () => {
+    expect(tilePips([6, 3])).toBe("6 e 3");
+    expect(partnerSeat(0)).toBe(2);
+    expect(partnerSeat(3)).toBe(1);
   });
 });
 
