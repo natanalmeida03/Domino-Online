@@ -99,7 +99,7 @@ async function loadRound(
 
   const { data: match, error: matchError } = await admin
     .from("matches")
-    .select("room_id, team0_score, team1_score")
+    .select("room_id, status, team0_score, team1_score")
     .eq("id", round.match_id)
     .maybeSingle();
   if (matchError) throw matchError;
@@ -180,7 +180,9 @@ async function loadRound(
       // Só a jogada que acabou de ser feita pontua a batida; ela é calculada na hora.
       lastPlay: null,
     },
-    status: round.status,
+    // Partida encerrada (W.O. ou cancelada pelo anfitrião) com a rodada aberta: não aceita
+    // mais jogadas.
+    status: match.status === "playing" ? round.status : "finished",
     moveCount: round.move_count,
     turnStartedAt: new Date(round.turn_started_at),
     matchId: round.match_id,

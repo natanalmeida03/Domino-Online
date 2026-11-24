@@ -56,6 +56,16 @@ export function FlagIcon(props: IconProps) {
   );
 }
 
+/** Círculo com um X: o anfitrião cancela a partida. */
+export function CancelIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </Icon>
+  );
+}
+
 /** Ponto de interrogação num círculo: como jogar. */
 export function HelpIcon(props: IconProps) {
   return (

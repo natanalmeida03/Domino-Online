@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { abandonMatch, claimForfeit, heartbeat } from "@/app/_actions/absence";
+import { cancelMatch } from "@/app/_actions/cancel-match";
 import { startNextRound } from "@/app/_actions/match";
 import type { RoomView } from "@/app/_actions/room-view";
 import {
@@ -13,7 +14,7 @@ import {
   playTile,
   type MoveActionResult,
 } from "@/app/_actions/round";
-import { leaveRoom, playAgain } from "@/app/_actions/waiting-room";
+import { getRoomView, leaveRoom, playAgain } from "@/app/_actions/waiting-room";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
 import { teamOf, turnSecondsLeft, type Seat, type Side, type Tile } from "@/lib/game";
 import {
@@ -25,6 +26,7 @@ import {
   updateOfflineSince,
   type OfflineSince,
 } from "@/lib/match/absence";
+import { browserStorage, rememberCancelNotice } from "@/lib/match/cancel-notice";
 import { applyOptimisticMove, roundToShow, type OptimisticMove } from "@/lib/match/optimistic-move";
 import { loadPlayerRound, type PlayerRound } from "@/lib/match/player-round";
 import {
@@ -71,7 +73,8 @@ const BOT_TURN_DELAY_MS = 1200;
  * gravado no banco, e quem recebe confere o id e o remetente antes de mostrar o balão.
  */
 export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
-  const { roomId, viewerId, players, targetScore, turnTime } = view;
+  const { roomId, viewerId, hostId, players, targetScore, turnTime } = view;
+  const isHost = viewerId === hostId;
   const router = useRouter();
   const [serverData, setData] = useState<PlayerRound | null>(null);
   /** Jogada do próprio jogador já aplicada na tela, à espera do servidor. */
@@ -108,6 +111,8 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const [messageAnnouncement, setMessageAnnouncement] = useState("");
   /** Aumenta quando o pedido da jogada do bot falha, para tentar de novo. */
   const [botRetry, setBotRetry] = useState(0);
+  /** Depois do cancelamento pelo anfitrião: a mesa foi encerrada (não voltou para a espera). */
+  const [roomClosed, setRoomClosed] = useState(false);
 
   /** Recarrega; pedidos que chegam durante uma carga viram uma carga só depois. */
   const reload = useCallback(() => {
@@ -344,12 +349,47 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     return () => clearTimeout(timer);
   }, [round, match, reload]);
 
+  // Partida cancelada pelo anfitrião: se a mesa voltou para a espera, todos vão para a sala
+  // (os outros jogadores com o aviso); se foi encerrada, a tela avisa.
+  const matchCancelled = match?.status === "cancelled";
+  useEffect(() => {
+    if (!matchCancelled) return;
+    let active = true;
+    void getRoomView(code)
+      .then((next) => {
+        if (!active) return;
+        if (next.kind === "waiting" || next.kind === "playing") {
+          if (!isHost) rememberCancelNotice(browserStorage(), roomId);
+          router.refresh();
+        } else {
+          setRoomClosed(true);
+        }
+      })
+      .catch((cause: unknown) => {
+        console.error("Falha ao ler a mesa depois do cancelamento:", cause);
+        if (active) setRoomClosed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [matchCancelled, code, roomId, isHost, router]);
+
   // A página nasce como "Sala de espera"; durante o jogo, o título da aba acompanha a partida.
   const matchFinished = match?.status === "finished";
   useEffect(() => {
     document.title = `${matchFinished ? "Fim de partida" : "Partida"} · Dominó Online`;
   }, [matchFinished]);
 
+  if (matchCancelled) {
+    return (
+      <RoomMessage
+        role="status"
+        title={isHost ? "Você cancelou a partida." : "O anfitrião cancelou a partida."}
+      >
+        {roomClosed ? <p className="text-[15px] text-sage">A mesa foi encerrada.</p> : null}
+      </RoomMessage>
+    );
+  }
   if (failed && !data) {
     return <RoomMessage title="Não foi possível carregar a partida." />;
   }
@@ -455,6 +495,19 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
             else setError(result.message);
           });
         }}
+        onCancelMatch={
+          isHost
+            ? (mode) => {
+                setError(null);
+                startTransition(async () => {
+                  const result = await cancelMatch(roomId, mode);
+                  if (!result.ok) setError(result.message);
+                  // A tela de partida cancelada leva à sala de espera ou avisa que a mesa fechou.
+                  reload();
+                });
+              }
+            : undefined
+        }
       />
       {summary ? (
         <Modal

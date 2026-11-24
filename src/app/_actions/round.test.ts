@@ -47,7 +47,7 @@ function setup(hands: [number, number][][], overrides: Row = {}) {
       turn_started_at: new Date().toISOString(),
       ...overrides,
     },
-    matches: { room_id: "mesa-1", team0_score: 2, team1_score: 1 },
+    matches: { room_id: "mesa-1", status: "playing", team0_score: 2, team1_score: 1 },
     rooms: { target_score: 3, turn_time: 30 },
     // Quem está na vez deu sinal de vida agora.
     room_players: { last_seen_at: new Date().toISOString() },
@@ -135,6 +135,13 @@ describe("playTile", () => {
 
     sessionUserId.mockResolvedValue("ana");
     setup([[[3, 4]], [], [], []], { status: "finished" });
+    await expect(playTile(ROUND_ID, [3, 4], "left")).resolves.toMatchObject({ error: "round_over" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("recusa jogada em partida cancelada pelo anfitrião, mesmo com a rodada aberta", async () => {
+    setup([[[3, 4]], [], [], []]);
+    single.matches = { ...single.matches, status: "cancelled" };
     await expect(playTile(ROUND_ID, [3, 4], "left")).resolves.toMatchObject({ error: "round_over" });
     expect(rpc).not.toHaveBeenCalled();
   });

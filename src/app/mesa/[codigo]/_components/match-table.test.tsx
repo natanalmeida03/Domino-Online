@@ -147,6 +147,34 @@ describe("MatchTable", () => {
     expect(onAbandon).toHaveBeenCalledTimes(1);
   });
 
+  it("sem onCancelMatch (jogador comum), não mostra o botão de cancelar", () => {
+    renderTable({ onAbandon: vi.fn() });
+    expect(screen.queryByRole("button", { name: "Cancelar partida" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abandonar" })).toBeInTheDocument();
+  });
+
+  it("o anfitrião escolhe como cancelar a partida, e pode desistir", () => {
+    const onCancelMatch = vi.fn();
+    renderTable({ onCancelMatch, onAbandon: vi.fn() });
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar partida" }));
+    let dialog = screen.getByRole("dialog", { name: "Cancelar a partida?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Continuar jogando" }));
+    expect(onCancelMatch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Cancelar a partida?" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar partida" }));
+    dialog = screen.getByRole("dialog", { name: "Cancelar a partida?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /voltar para a sala de espera/ }));
+    expect(onCancelMatch).toHaveBeenLastCalledWith("waiting");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar partida" }));
+    dialog = screen.getByRole("dialog", { name: "Cancelar a partida?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /encerrar a mesa/ }));
+    expect(onCancelMatch).toHaveBeenLastCalledWith("close");
+    expect(onCancelMatch).toHaveBeenCalledTimes(2);
+  });
+
   it("anuncia de quem é a vez e a saída com o 6|6", () => {
     renderTable();
 

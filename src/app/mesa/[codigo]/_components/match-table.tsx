@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import type { CancelMode } from "@/app/_actions/cancel-match";
 import type { SeatedPlayer } from "@/app/_actions/room-view";
 import { DominoTile } from "@/app/_components/domino-tile";
 import { IconButton } from "@/app/_components/icon-button";
-import { FlagIcon, PaletteIcon } from "@/app/_components/icons";
+import { CancelIcon, FlagIcon, PaletteIcon } from "@/app/_components/icons";
 import { canPlay, getEnds, sameTile, teamOf, type Seat, type Side, type Tile } from "@/lib/game";
 import {
   describeMove,
@@ -20,6 +21,7 @@ import type { PlayerRound } from "@/lib/match/player-round";
 import type { TileStyle } from "@/lib/appearance/appearance";
 import type { QuickMessageId } from "@/lib/match/quick-messages";
 import { BoardView } from "./board-view";
+import { CancelMatchDialog } from "./cancel-match-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { QuickMessageMenu } from "./quick-message-menu";
 import { Scoreboard } from "./scoreboard";
@@ -47,6 +49,8 @@ type MatchTableProps = {
   offlineIds?: ReadonlySet<string>;
   /** Abandona a partida (W.O.), depois de confirmar. Sem ele, o botão não aparece. */
   onAbandon?: () => void;
+  /** Só para o anfitrião: cancela a partida, depois da escolha. Sem ele, o botão não aparece. */
+  onCancelMatch?: (mode: CancelMode) => void;
   /** Manda uma mensagem rápida à mesa. Sem ele, o botão de mensagens não aparece. */
   onSendMessage?: (id: QuickMessageId) => void;
   /** Ainda no intervalo entre mensagens rápidas. */
@@ -120,6 +124,7 @@ export function MatchTable({
   onOpenAppearance,
   offlineIds,
   onAbandon,
+  onCancelMatch,
   onSendMessage,
   messageCoolingDown = false,
   messages = {},
@@ -129,6 +134,7 @@ export function MatchTable({
   const [choosing, setChoosing] = useState<Tile | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const firstSide = useRef<HTMLButtonElement>(null);
   const handList = useRef<HTMLUListElement>(null);
   // Depois de soltar a peça arrastada, o navegador ainda dispara um clique nela: ignora.
@@ -317,6 +323,15 @@ export function MatchTable({
               aria-haspopup="dialog"
             />
           ) : null}
+          {onCancelMatch ? (
+            <IconButton
+              label="Cancelar partida"
+              icon={<CancelIcon />}
+              tone="danger"
+              onClick={() => setConfirmCancel(true)}
+              aria-haspopup="dialog"
+            />
+          ) : null}
           {onAbandon ? (
             <IconButton
               label="Abandonar"
@@ -497,6 +512,17 @@ export function MatchTable({
           onConfirm={() => {
             setConfirmAbandon(false);
             onAbandon();
+          }}
+        />
+      ) : null}
+
+      {onCancelMatch ? (
+        <CancelMatchDialog
+          open={confirmCancel}
+          onClose={() => setConfirmCancel(false)}
+          onChoose={(mode) => {
+            setConfirmCancel(false);
+            onCancelMatch(mode);
           }}
         />
       ) : null}
