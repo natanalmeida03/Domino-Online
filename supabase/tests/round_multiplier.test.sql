@@ -164,4 +164,6 @@ begin
 end;
 $$;
 
+select 'ok: valor acumulado da rodada' as result;
+
 rollback;
