@@ -19,19 +19,19 @@ export type Database = {
           round_id: string
           seat: number
           tiles: Json
-          user_id: string
+          user_id: string | null
         }
         Insert: {
           round_id: string
           seat: number
           tiles: Json
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           round_id?: string
           seat?: number
           tiles?: Json
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -148,6 +148,9 @@ export type Database = {
       }
       room_players: {
         Row: {
+          bot_level: Database["public"]["Enums"]["bot_level"] | null
+          bot_name: string | null
+          id: string
           is_ready: boolean
           joined_at: string
           last_seen_at: string
@@ -155,9 +158,12 @@ export type Database = {
           room_id: string
           seat: number
           team: number
-          user_id: string
+          user_id: string | null
         }
         Insert: {
+          bot_level?: Database["public"]["Enums"]["bot_level"] | null
+          bot_name?: string | null
+          id?: string
           is_ready?: boolean
           joined_at?: string
           last_seen_at?: string
@@ -165,9 +171,12 @@ export type Database = {
           room_id: string
           seat: number
           team?: number
-          user_id: string
+          user_id?: string | null
         }
         Update: {
+          bot_level?: Database["public"]["Enums"]["bot_level"] | null
+          bot_name?: string | null
+          id?: string
           is_ready?: boolean
           joined_at?: string
           last_seen_at?: string
@@ -175,7 +184,7 @@ export type Database = {
           room_id?: string
           seat?: number
           team?: number
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -302,6 +311,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_bot: {
+        Args: {
+          p_level: Database["public"]["Enums"]["bot_level"]
+          p_name: string
+          p_room_id: string
+          p_seat: number
+          p_user_id: string
+        }
+        Returns: string
+      }
       cleanup_abandoned_rooms: {
         Args: never
         Returns: {
@@ -324,6 +343,10 @@ export type Database = {
       }
       leave_room: {
         Args: { p_room_id: string; p_user_id: string }
+        Returns: string
+      }
+      remove_bot: {
+        Args: { p_bot_id: string; p_room_id: string; p_user_id: string }
         Returns: string
       }
       start_match: {
@@ -370,6 +393,7 @@ export type Database = {
     }
     Enums: {
       board_side: "left" | "right"
+      bot_level: "easy" | "medium" | "hard"
       domino_type: "simple" | "double" | "both_ends" | "double_both_ends"
       match_status: "playing" | "finished"
       move_type: "play" | "pass"
@@ -505,6 +529,7 @@ export const Constants = {
   public: {
     Enums: {
       board_side: ["left", "right"],
+      bot_level: ["easy", "medium", "hard"],
       domino_type: ["simple", "double", "both_ends", "double_both_ends"],
       match_status: ["playing", "finished"],
       move_type: ["play", "pass"],
