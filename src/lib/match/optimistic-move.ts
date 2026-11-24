@@ -4,7 +4,17 @@
  * otimista só é mostrado até o estado real alcançar a jogada.
  */
 
-import { canPlay, fits, nextSeat, placeTile, sameTile, type Seat, type Side, type Tile } from "@/lib/game";
+import {
+  canPlay,
+  fits,
+  nextSeat,
+  placeTile,
+  sameTile,
+  seatsToPlay,
+  type Seat,
+  type Side,
+  type Tile,
+} from "@/lib/game";
 import type { PlayerRound, RecentMove } from "./player-round";
 
 export type OptimisticMove = { type: "play"; tile: Tile; side: Side } | { type: "pass" };
@@ -25,7 +35,7 @@ export function applyOptimisticMove(
 ): PlayerRound | null {
   const { round, match, hand } = data;
   if (round.status !== "playing" || match.status !== "playing") return null;
-  if (round.currentSeat !== seat || hand === null) return null;
+  if (!seatsToPlay(round).includes(seat) || hand === null) return null;
 
   // Id provisório e negativo, para não bater com os ids reais da tabela `moves`.
   const id = -(round.moveCount + 1);
@@ -54,6 +64,8 @@ export function applyOptimisticMove(
       ...round,
       board,
       tileCounts,
+      // Na saída livre, quem abre pode ser o parceiro de quem estava na vez.
+      startingSeat: round.board.tiles.length === 0 ? seat : round.startingSeat,
       currentSeat: nextSeat(seat),
       moveCount: round.moveCount + 1,
       turnStartedAt: now.toISOString(),

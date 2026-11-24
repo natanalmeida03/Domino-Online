@@ -6,7 +6,7 @@ import type { SeatedPlayer } from "@/app/_actions/room-view";
 import { DominoTile } from "@/app/_components/domino-tile";
 import { IconButton } from "@/app/_components/icon-button";
 import { CancelIcon, FlagIcon, PaletteIcon } from "@/app/_components/icons";
-import { canPlay, getEnds, sameTile, teamOf, type Seat, type Side, type Tile } from "@/lib/game";
+import { canPlay, getEnds, sameTile, seatsToPlay, teamOf, type Seat, type Side, type Tile } from "@/lib/game";
 import {
   describeMove,
   multiplierLabel,
@@ -183,7 +183,9 @@ export function MatchTable({
   const viewerTeam = teamOf(viewerSeat);
   const around = seatsAround(viewerSeat);
   const playing = round.status === "playing";
-  const myTurn = playing && viewerSeat === round.currentSeat;
+  // Na saída livre (depois de uma batida), qualquer um dos dois da dupla vencedora pode sair.
+  const turnSeats = playing ? seatsToPlay(round) : [];
+  const myTurn = turnSeats.includes(viewerSeat);
   const mustPass = myTurn && hand !== null && !canPlay(hand, round.board);
   const opening = round.board.openingTile;
   const passes = passesSinceLastPlay(recentMoves);
@@ -355,7 +357,7 @@ export function MatchTable({
         team={teamOf(s)}
         teamLabel={teamOf(s) === viewerTeam ? "nós" : "eles"}
         tileCount={round.tileCounts[s] ?? 0}
-        isTurn={playing && round.currentSeat === s}
+        isTurn={turnSeats.includes(s)}
         secondsLeft={secondsLeft}
         turnTime={turnTime}
         passed={passes.includes(s)}
@@ -366,7 +368,14 @@ export function MatchTable({
     );
   }
 
-  const turnText = myTurn ? "É a sua vez" : `Vez de ${nameOf(round.currentSeat)}`;
+  const turnText =
+    turnSeats.length > 1
+      ? myTurn
+        ? `Você ou ${nameOf(turnSeats.find((s) => s !== viewerSeat) ?? round.currentSeat)} pode sair`
+        : `${nameOf(turnSeats[0])} ou ${nameOf(turnSeats[1])} pode sair`
+      : myTurn
+        ? "É a sua vez"
+        : `Vez de ${nameOf(round.currentSeat)}`;
   const openingText =
     round.board.tiles.length === 0 && opening ? `, saindo com a ${tileName(opening).toLowerCase()}` : "";
 
