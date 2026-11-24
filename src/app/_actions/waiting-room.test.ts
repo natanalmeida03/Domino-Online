@@ -156,18 +156,11 @@ describe("ações da sala de espera", () => {
     });
   });
 
-  it("updateRules recusa formato em que os jogadores não cabem", async () => {
+  it("updateRules mantém a mesa sempre em duplas", async () => {
     const result = await updateRules("K7P4XM", { format: "solo", targetScore: 4, turnTime: 30 });
-    expect(result.error).toMatch(/não cabem/);
-    expect(calls).toHaveLength(0);
-  });
-
-  it("updateRules reacomoda os jogadores ao passar para o individual", async () => {
-    loadRoomView.mockResolvedValue(waiting("host", [player("host", 2), player("rafa", 3)]));
-    await updateRules("K7P4XM", { format: "solo", targetScore: 4, turnTime: 30 });
-
-    expect(updatesTo("room_players").map((c) => c.payload)).toEqual([{ seat: 0 }, { seat: 1 }]);
-    expect(updatesTo("rooms")[0].payload).toMatchObject({ max_players: 2 });
+    expect(result.error).toBeUndefined();
+    expect(updatesTo("room_players")).toHaveLength(0);
+    expect(updatesTo("rooms")[0].payload).toMatchObject({ max_players: 4 });
   });
 
   it("updateRules só vale para o anfitrião", async () => {

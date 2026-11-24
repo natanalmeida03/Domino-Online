@@ -224,7 +224,10 @@ export async function setBotLevel(
   });
 }
 
-/** O anfitrião muda as regras da casa (formato, pontos e tempo por jogada). */
+/**
+ * O anfitrião muda as regras da casa (pontos e tempo por jogada). A partida é sempre em
+ * duplas: o formato pedido é ignorado e a mesa fica (ou volta a ser) de 4 jogadores.
+ */
 export async function updateRules(code: string, rules: HouseRules): Promise<RoomActionResult> {
   return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
     if (viewerId !== room.hostId) {
@@ -232,7 +235,7 @@ export async function updateRules(code: string, rules: HouseRules): Promise<Room
     }
 
     const next: HouseRules = {
-      format: rules.format === "solo" ? "solo" : "pairs",
+      format: "pairs",
       targetScore: clampTargetScore(rules.targetScore),
       turnTime: rules.turnTime === 60 ? 60 : rules.turnTime === null ? null : 30,
     };

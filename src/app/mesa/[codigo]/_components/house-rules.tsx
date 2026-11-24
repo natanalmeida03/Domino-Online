@@ -3,10 +3,8 @@
 import { useId, useState, type ReactNode } from "react";
 import {
   clampTargetScore,
-  maxPlayersFor,
   TARGET_SCORE_MAX,
   TARGET_SCORE_MIN,
-  type GameFormat,
   type HouseRules as Rules,
   type TurnTime,
 } from "@/lib/room/waiting-room";
@@ -14,8 +12,6 @@ import { OptionGroup, type Option } from "./option-group";
 
 type HouseRulesProps = {
   rules: Rules;
-  /** Formatos em que os jogadores sentados não cabem. */
-  blockedFormats?: readonly GameFormat[];
   onChange: (rules: Rules) => void;
 };
 
@@ -54,24 +50,13 @@ function RuleRow({
 }
 
 /**
- * "Regras da casa" editáveis: formato, pontos para vencer e tempo por jogada. Só o anfitrião
- * vê este bloco; os demais veem o resumo de `RulesSummary`.
+ * "Regras da casa" editáveis: pontos para vencer e tempo por jogada. A partida é sempre em
+ * duplas, então não há escolha de formato. Só o anfitrião vê este bloco; os demais veem o
+ * resumo de `RulesSummary`.
  */
-export function HouseRules({ rules, blockedFormats = [], onChange }: HouseRulesProps) {
+export function HouseRules({ rules, onChange }: HouseRulesProps) {
   const id = useId();
   const [scoreDraft, setScoreDraft] = useState<string | null>(null);
-
-  const formatOptions: Option<GameFormat>[] = [
-    { value: "pairs", label: "Em duplas" },
-    {
-      value: "solo",
-      label: "Individual",
-      disabled: blockedFormats.includes("solo"),
-      title: blockedFormats.includes("solo")
-        ? "Para jogar individual, deixe no máximo 1 jogador em cada time."
-        : undefined,
-    },
-  ];
 
   function commitScore(raw: string) {
     setScoreDraft(null);
@@ -89,21 +74,6 @@ export function HouseRules({ rules, blockedFormats = [], onChange }: HouseRulesP
       </h2>
 
       <div className="mt-10 flex flex-col gap-[51px]">
-        <RuleRow
-          labelId={`${id}-format`}
-          hintId={`${id}-format-hint`}
-          label="Formato"
-          hint={`${maxPlayersFor(rules.format)} jogadores`}
-        >
-          <OptionGroup
-            labelledBy={`${id}-format`}
-            describedBy={`${id}-format-hint`}
-            value={rules.format}
-            options={formatOptions}
-            onChange={(format) => onChange({ ...rules, format })}
-          />
-        </RuleRow>
-
         <RuleRow
           labelId={`${id}-score`}
           hintId={`${id}-score-hint`}

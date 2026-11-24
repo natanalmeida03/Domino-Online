@@ -219,10 +219,11 @@ describe("WaitingRoom", () => {
     expect(screen.getByRole("heading", { name: "Regras da casa" })).toBeInTheDocument();
   });
 
-  it("bloqueia o individual enquanto um time tem 2 jogadores", () => {
+  it("não oferece escolha de formato: é sempre em duplas", () => {
     renderRoom();
-    expect(screen.getByRole("radio", { name: "Individual" })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "Em duplas" })).toBeChecked();
+    expect(screen.queryByText("Formato")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Individual" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Em duplas" })).not.toBeInTheDocument();
   });
 
   it("para quem não é anfitrião, mostra só o resumo das regras e não há \"Iniciar partida\"", () => {
@@ -232,7 +233,6 @@ describe("WaitingRoom", () => {
     expect(screen.queryByLabelText("Pontos para vencer")).not.toBeInTheDocument();
     const summary = screen.getByRole("region", { name: "Regras da casa" });
     expect(within(summary).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Em duplas",
       "4 pontos para vencer",
       "30 s por jogada",
     ]);

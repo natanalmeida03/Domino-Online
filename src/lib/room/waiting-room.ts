@@ -153,10 +153,9 @@ export function reseatPlayers(players: readonly RoomPlayer[], format: GameFormat
   });
 }
 
-/** Resumo curto das regras escolhidas, para quem não é anfitrião. */
+/** Resumo curto das regras escolhidas, para quem não é anfitrião (sempre em duplas). */
 export function describeRules(rules: HouseRules): string[] {
   return [
-    rules.format === "pairs" ? "Em duplas" : "Individual",
     `${rules.targetScore} ${plural(rules.targetScore, "ponto", "pontos")} para vencer`,
     rules.turnTime === null ? "Tempo livre" : `${rules.turnTime} s por jogada`,
   ];

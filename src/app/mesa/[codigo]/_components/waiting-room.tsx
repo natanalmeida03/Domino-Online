@@ -4,7 +4,6 @@ import { useRef, useState, type PointerEvent } from "react";
 import { BOT_LEVEL_LABELS, BOT_LEVELS, DEFAULT_BOT_LEVEL, type BotLevel } from "@/lib/game/bot";
 import {
   canAddBot,
-  canChangeFormat,
   canMovePlayer,
   canRemovePlayer,
   describePlayerChanges,
@@ -181,9 +180,6 @@ export function WaitingRoom({
   }
 
   const draggedPlayer = drag ? players.find((player) => player.userId === drag.userId) : undefined;
-  const blockedFormats = (["pairs", "solo"] as const).filter(
-    (format) => format !== rules.format && !canChangeFormat(players, format),
-  );
 
   return (
     <div className="relative mx-auto flex w-full max-w-[1364px] flex-1 flex-col px-6 pt-6 pb-10 sm:px-11 sm:pt-9 sm:pb-[60px]">
@@ -274,7 +270,7 @@ export function WaitingRoom({
 
           <div className="lg:w-[440px]">
             {isHost ? (
-              <HouseRules rules={rules} blockedFormats={blockedFormats} onChange={onRulesChange} />
+              <HouseRules rules={rules} onChange={onRulesChange} />
             ) : (
               <RulesSummary rules={rules} />
             )}

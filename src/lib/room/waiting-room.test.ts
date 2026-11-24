@@ -159,10 +159,9 @@ describe("isRematchReady", () => {
 });
 
 describe("describeRules", () => {
-  it("resume formato, pontos e tempo por jogada", () => {
-    expect(describeRules(DEFAULT_RULES)).toEqual(["Em duplas", "4 pontos para vencer", "30 s por jogada"]);
-    expect(describeRules({ format: "solo", targetScore: 1, turnTime: null })).toEqual([
-      "Individual",
+  it("resume pontos e tempo por jogada", () => {
+    expect(describeRules(DEFAULT_RULES)).toEqual(["4 pontos para vencer", "30 s por jogada"]);
+    expect(describeRules({ ...DEFAULT_RULES, targetScore: 1, turnTime: null })).toEqual([
       "1 ponto para vencer",
       "Tempo livre",
     ]);
