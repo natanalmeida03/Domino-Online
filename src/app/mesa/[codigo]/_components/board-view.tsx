@@ -54,8 +54,8 @@ function ghostClass(active: boolean) {
 }
 
 /**
- * Peças jogadas, em sequência, com os carroções atravessados e a fileira dobrando ao chegar
- * na borda. Com uma peça da mão escolhida ou arrastada, cada lugar onde ela pode entrar
+ * Peças jogadas, em sequência, com os carroções atravessados e a fileira saindo da peça de
+ * saída para os dois lados: a ponta direita dobra para baixo e a esquerda para cima. Com uma peça da mão escolhida ou arrastada, cada lugar onde ela pode entrar
  * aparece como um encaixe tracejado, no formato e na posição em que ela ficaria.
  */
 export function BoardView({
@@ -71,11 +71,11 @@ export function BoardView({
   const unit = unitFor(width);
   // Uma unidade de folga: a bucha atravessada na coluna da dobra passa meia unidade da borda.
   const units = Math.floor(width / unit) - 1;
-  const layout = layoutBoard(board.tiles, units);
+  const layout = layoutBoard(board.tiles, units, board.anchor);
   const ends = getEnds(board);
   const ghosts = tile
     ? targets.flatMap((side) => {
-        const cell = ghostCell(board.tiles, tile, side, units);
+        const cell = ghostCell(board, tile, side, units);
         return cell ? [{ side, cell }] : [];
       })
     : [];

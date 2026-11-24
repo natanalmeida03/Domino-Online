@@ -126,11 +126,16 @@ export function parseBoard(value: Json): Board {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Mesa inválida.");
   }
-  const { tiles, openingTile } = value;
-  return {
-    tiles: parseTiles(tiles ?? []),
+  const { tiles, openingTile, anchor } = value;
+  const parsed = parseTiles(tiles ?? []);
+  const board: Board = {
+    tiles: parsed,
     openingTile: openingTile == null ? null : parseTile(openingTile),
   };
+  // A saída fica dentro da fileira; um valor estranho cai no padrão (a primeira peça).
+  return Number.isInteger(anchor) && (anchor as number) > 0 && (anchor as number) < parsed.length
+    ? { ...board, anchor: anchor as number }
+    : board;
 }
 
 export function toPublicRound(row: RoundRow): PublicRound {
