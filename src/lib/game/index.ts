@@ -8,3 +8,4 @@ export * from "./board";
 export * from "./round";
 export * from "./scoring";
 export * from "./turn";
+export * from "./bot";
