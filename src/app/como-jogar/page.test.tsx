@@ -24,6 +24,12 @@ describe("página Como jogar", () => {
     expect(rows.map((row) => row.lastElementChild?.textContent)).toEqual(["1", "2", "2", "4"]);
   });
 
+  it("explica que o jogo trancado não pontua e dobra a próxima rodada", () => {
+    render(<HowToPlay />);
+    expect(screen.getByText(/o jogo tranca \(fecha\) e ninguém pontua/)).toBeInTheDocument();
+    expect(screen.getByText(/a próxima rodada vale o dobro: 2x/)).toBeInTheDocument();
+  });
+
   it("tem link de volta para a tela inicial", () => {
     render(<HowToPlay />);
     expect(screen.getByRole("link", { name: /voltar para o início/i })).toHaveAttribute("href", "/");

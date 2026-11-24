@@ -26,6 +26,7 @@ const roundRow = {
   winner_team: null,
   winner_seat: null,
   points: 0,
+  multiplier: 1,
   final_hands: null,
 };
 
@@ -80,6 +81,7 @@ describe("conversão das linhas do banco", () => {
       winnerTeam: null,
       winnerSeat: null,
       points: 0,
+      multiplier: 1,
       finalHands: null,
     });
     expect(() => toPublicRound({ ...roundRow, current_seat: 4 })).toThrow();

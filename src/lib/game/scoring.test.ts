@@ -6,6 +6,9 @@ import {
   getDominoType,
   getMatchWinner,
   isMatchOver,
+  MAX_ROUND_MULTIPLIER,
+  multiplyPoints,
+  nextRoundMultiplier,
   scoreRound,
 } from "./scoring";
 import type { RoundState, Side, Tile } from "./types";
@@ -61,6 +64,7 @@ describe("scoreRound", () => {
       winnerSeat: 0,
       dominoType: "simple",
       points: 1,
+      multiplier: 1,
     });
   });
 
@@ -79,7 +83,7 @@ describe("scoreRound", () => {
     expect(score).toMatchObject({ dominoType: "double_both_ends", points: 4 });
   });
 
-  it("jogo trancado vale 1 para a dupla com menos pontos", () => {
+  it("jogo trancado não dá ponto para ninguém, mesmo com menos pontos na mão", () => {
     const blocked: RoundState = {
       hands: [[[0, 1]], [[1, 2]], [[2, 2]], [[0, 5]]],
       board: { tiles: [[6, 6]], openingTile: null },
@@ -89,14 +93,15 @@ describe("scoreRound", () => {
     };
     expect(scoreRound(blocked)).toEqual({
       reason: "blocked",
-      winnerTeam: 0,
-      winnerSeat: 0,
+      winnerTeam: null,
+      winnerSeat: null,
       dominoType: null,
-      points: 1,
+      points: 0,
+      multiplier: 1,
     });
   });
 
-  it("jogo trancado empatado não vale pontos", () => {
+  it("jogo trancado não pontua mesmo com a rodada valendo mais", () => {
     const tied: RoundState = {
       hands: [[[0, 1]], [[0, 2]], [[2, 2]], [[0, 3]]],
       board: { tiles: [[6, 6]], openingTile: null },
@@ -104,7 +109,47 @@ describe("scoreRound", () => {
       currentSeat: 0,
       lastPlay: null,
     };
-    expect(scoreRound(tied)).toMatchObject({ winnerTeam: null, points: 0 });
+    expect(scoreRound(tied, 4)).toMatchObject({ winnerTeam: null, points: 0, multiplier: 4 });
+  });
+
+  it("a batida vale os pontos multiplicados pelo valor da rodada", () => {
+    const state: RoundState = {
+      hands: [[[4, 4]], [[0, 0]], [[0, 1]], [[1, 1]]],
+      board: { tiles: [[4, 2], [2, 4]], openingTile: null },
+      startingSeat: 0,
+      currentSeat: 0,
+      lastPlay: null,
+    };
+    const result = applyMove(state, { type: "play", seat: 0, tile: [4, 4], side: "left" });
+    if (!result.ok) throw new Error(result.error);
+    expect(scoreRound(result.state, 2)).toMatchObject({
+      dominoType: "double_both_ends",
+      points: 8,
+      multiplier: 2,
+    });
+  });
+});
+
+describe("multiplicador da rodada", () => {
+  it("dobra a cada rodada trancada seguida", () => {
+    expect(nextRoundMultiplier("blocked", 1)).toBe(2);
+    expect(nextRoundMultiplier("blocked", 2)).toBe(4);
+    expect(nextRoundMultiplier("blocked", 4)).toBe(8);
+  });
+
+  it("volta a 1x depois de uma batida", () => {
+    expect(nextRoundMultiplier("domino", 1)).toBe(1);
+    expect(nextRoundMultiplier("domino", 8)).toBe(1);
+  });
+
+  it("não passa do limite", () => {
+    expect(nextRoundMultiplier("blocked", MAX_ROUND_MULTIPLIER)).toBe(MAX_ROUND_MULTIPLIER);
+  });
+
+  it("multiplica os pontos da rodada", () => {
+    expect(multiplyPoints(1, 1)).toBe(1);
+    expect(multiplyPoints(2, 4)).toBe(8);
+    expect(multiplyPoints(0, 8)).toBe(0);
   });
 });
 
@@ -114,8 +159,15 @@ describe("placar da partida", () => {
     expect(addRoundScore([1, 2], round)).toEqual([5, 2]);
   });
 
-  it("empate no trancado não muda o placar", () => {
-    const tied = { reason: "blocked", winnerTeam: null, winnerSeat: null, dominoType: null, points: 0 } as const;
+  it("o trancado não muda o placar", () => {
+    const tied = {
+      reason: "blocked",
+      winnerTeam: null,
+      winnerSeat: null,
+      dominoType: null,
+      points: 0,
+      multiplier: 1,
+    } as const;
     expect(addRoundScore([1, 2], tied)).toEqual([1, 2]);
   });
 

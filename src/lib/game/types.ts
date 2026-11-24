@@ -68,16 +68,19 @@ export type RoundEndReason = "domino" | "blocked";
 
 export interface RoundOutcome {
   readonly reason: RoundEndReason;
-  /** Dupla vencedora, ou `null` se o jogo trancado empatou. */
+  /** Dupla vencedora, ou `null` no jogo trancado. */
   readonly winnerTeam: Team | null;
-  /** Quem começa a próxima rodada, ou `null` se o trancado empatou. */
+  /** Quem começa a próxima rodada, ou `null` no trancado (sai quem tem o 6|6). */
   readonly winnerSeat: Seat | null;
 }
 
 export type DominoType = "simple" | "double" | "both_ends" | "double_both_ends";
 
 export interface RoundScore extends RoundOutcome {
+  /** Pontos da dupla vencedora, já multiplicados pelo valor da rodada; 0 no trancado. */
   readonly points: number;
+  /** Valor da rodada: 1x, ou 2x, 4x... depois de trancados seguidos. */
+  readonly multiplier: number;
   /** Tipo da batida; `null` no jogo trancado. */
   readonly dominoType: DominoType | null;
 }

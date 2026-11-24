@@ -70,8 +70,9 @@ export default function HowToPlay() {
 
         <Section title="Quem começa">
           <p>
-            Na primeira rodada, começa quem tem o carroção de seis (6|6). Nas
-            seguintes, começa quem bateu a rodada anterior.
+            Na primeira rodada e depois de um jogo trancado, começa quem tem o
+            carroção de seis (6|6), saindo com ele. Nas outras, começa quem bateu a
+            rodada anterior, com qualquer peça.
           </p>
         </Section>
 
@@ -118,8 +119,13 @@ export default function HowToPlay() {
 
         <Section title="Jogo trancado">
           <p>
-            Se ninguém consegue jogar, o jogo tranca. Cada dupla soma os pontos das
-            peças que sobraram nas mãos, e a dupla com menos pontos ganha 1 ponto.
+            Se ninguém consegue jogar, o jogo tranca (fecha) e ninguém pontua. Em
+            compensação, a próxima rodada vale o dobro: 2x. Se trancar de novo, ela
+            vale 4x, depois 8x, e assim por diante.
+          </p>
+          <p>
+            Quando alguém bate, os pontos da batida são multiplicados por esse valor,
+            e a rodada seguinte volta a valer 1x.
           </p>
         </Section>
 

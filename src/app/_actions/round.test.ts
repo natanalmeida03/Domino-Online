@@ -45,6 +45,7 @@ function setup(hands: [number, number][][], overrides: Row = {}) {
       current_seat: 0,
       move_count: 1,
       turn_started_at: new Date().toISOString(),
+      multiplier: 1,
       ...overrides,
     },
     matches: { room_id: "mesa-1", status: "playing", team0_score: 2, team1_score: 1 },
@@ -203,6 +204,23 @@ describe("playTile", () => {
       match_winner: 0,
     });
     expect(startNextRound).toHaveBeenCalledWith("partida-1");
+  });
+
+  it("depois de trancados, a batida vale os pontos multiplicados pelo valor da rodada", async () => {
+    setup([[[3, 6]], [[1, 1]], [[2, 2]], [[5, 5]]], {
+      board: { tiles: [[6, 3]], openingTile: null },
+      multiplier: 4,
+    });
+    single.rooms = { target_score: 12, turn_time: 30 };
+    rpc.mockResolvedValue({
+      data: [{ status: "ok", round_finished: true, match_finished: false }],
+      error: null,
+    });
+
+    await expect(playTile(ROUND_ID, [3, 6], "left")).resolves.toEqual({ ok: true });
+
+    // Batida nas duas pontas (2 pontos) valendo 4x.
+    expect(recordArgs().p_result).toMatchObject({ points: 8, match_score: [10, 1], match_winner: null });
   });
 
   it("não começa outra rodada quando a partida acabou", async () => {

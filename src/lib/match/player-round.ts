@@ -27,7 +27,10 @@ export type PublicRound = {
   dominoType: DominoType | null;
   winnerTeam: Team | null;
   winnerSeat: Seat | null;
+  /** Pontos da dupla vencedora, já multiplicados pelo valor da rodada. */
   points: number;
+  /** Valor da rodada: 1x, ou 2x, 4x... depois de trancados seguidos. */
+  multiplier: number;
   /** Peças que sobraram em cada mão no fim da rodada (índice = lugar). */
   finalHands: Tile[][] | null;
 };
@@ -79,6 +82,7 @@ type RoundRow = Pick<
   | "winner_team"
   | "winner_seat"
   | "points"
+  | "multiplier"
   | "final_hands"
 >;
 
@@ -89,7 +93,7 @@ type MatchRow = Pick<
 
 // Uma string só (sem concatenar), para o cliente tipado inferir as colunas.
 const ROUND_COLUMNS =
-  "id, match_id, number, status, board, starting_seat, current_seat, tile_counts, move_count, turn_started_at, end_reason, domino_type, winner_team, winner_seat, points, final_hands";
+  "id, match_id, number, status, board, starting_seat, current_seat, tile_counts, move_count, turn_started_at, end_reason, domino_type, winner_team, winner_seat, points, multiplier, final_hands";
 
 /** Quantas jogadas recentes carregar: bastam para o registro e para os passes desde a última peça. */
 const RECENT_MOVES = 5;
@@ -156,6 +160,7 @@ export function toPublicRound(row: RoundRow): PublicRound {
     winnerTeam: row.winner_team === null ? null : toTeam(row.winner_team),
     winnerSeat: row.winner_seat === null ? null : toSeat(row.winner_seat),
     points: row.points,
+    multiplier: row.multiplier,
     finalHands: Array.isArray(row.final_hands) ? row.final_hands.map(parseTiles) : null,
   };
 }

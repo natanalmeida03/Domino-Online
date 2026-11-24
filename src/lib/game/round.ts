@@ -1,11 +1,11 @@
 import { canPlay, createBoard, placeTile, fits } from "./board";
 import { dealValid } from "./deal";
-import { DOUBLE_SIX, handPoints, nextSeat, sameTile, teamOf } from "./tiles";
-import type { Hand, Move, MoveResult, Rng, RoundOutcome, RoundState, Seat, Team } from "./types";
+import { DOUBLE_SIX, nextSeat, sameTile, teamOf } from "./tiles";
+import type { Hand, Move, MoveResult, Rng, RoundOutcome, RoundState, Seat } from "./types";
 
 /**
- * Quem sai na rodada: quem venceu a anterior (bateu ou venceu o trancado) ou, na primeira
- * rodada e depois de um trancado empatado, quem tem o carroção de seis.
+ * Quem sai na rodada: quem bateu a anterior ou, na primeira rodada e depois de um jogo
+ * trancado, quem tem o carroção de seis.
  */
 export function findStartingSeat(hands: readonly Hand[], previousWinner?: Seat | null): Seat {
   if (previousWinner !== undefined && previousWinner !== null) {
@@ -89,9 +89,8 @@ export function applyMove(state: RoundState, move: Move): MoveResult {
  * Diz se a rodada acabou e quem venceu.
  *
  * - Batida: quem ficou sem peças vence para a sua dupla.
- * - Trancado: ninguém consegue jogar. Vence a dupla com menos pontos somados nas mãos;
- *   começa a próxima rodada o jogador dessa dupla com menos pontos (empate: o de menor
- *   lugar). Se as duplas empatarem, ninguém vence.
+ * - Trancado (fechado): ninguém consegue jogar. Ninguém vence nem pontua; a próxima
+ *   rodada vale o dobro (veja `nextRoundMultiplier`) e sai quem tem o carroção de seis.
  */
 export function isRoundOver(state: RoundState): RoundOutcome | null {
   const emptySeat = state.hands.findIndex((hand) => hand.length === 0);
@@ -107,18 +106,5 @@ export function isRoundOver(state: RoundState): RoundOutcome | null {
     return null;
   }
 
-  const teamPoints = [0, 0];
-  state.hands.forEach((hand, seat) => {
-    teamPoints[teamOf(seat as Seat)] += handPoints(hand);
-  });
-  if (teamPoints[0] === teamPoints[1]) {
-    return { reason: "blocked", winnerTeam: null, winnerSeat: null };
-  }
-
-  const winnerTeam: Team = teamPoints[0] < teamPoints[1] ? 0 : 1;
-  const seats = ([0, 1, 2, 3] as const).filter((seat) => teamOf(seat) === winnerTeam);
-  const winnerSeat = seats.reduce((best, seat) =>
-    handPoints(state.hands[seat]) < handPoints(state.hands[best]) ? seat : best,
-  );
-  return { reason: "blocked", winnerTeam, winnerSeat };
+  return { reason: "blocked", winnerTeam: null, winnerSeat: null };
 }

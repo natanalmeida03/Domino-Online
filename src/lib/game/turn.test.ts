@@ -51,13 +51,21 @@ describe("resolveTurn", () => {
     });
   });
 
-  it("no jogo trancado pontua para a dupla com menos pontos", () => {
+  it("no jogo trancado ninguém pontua", () => {
     const state = makeState([[[3, 4], [0, 0]], [[1, 1]], [[2, 2]], [[5, 5]]], [[3, 3]]);
     const result = resolveTurn(state, { type: "play", seat: 0, tile: [3, 4], side: "right" });
     if (!result.ok) throw new Error(result.error);
 
     expect(result.moves).toHaveLength(1);
-    expect(result.score).toMatchObject({ reason: "blocked", points: 1, winnerTeam: 0, winnerSeat: 0 });
+    expect(result.score).toMatchObject({ reason: "blocked", points: 0, winnerTeam: null, winnerSeat: null });
+  });
+
+  it("multiplica os pontos da batida pelo valor da rodada", () => {
+    const state = makeState([[[3, 4]], [[1, 1]], [[2, 2]], [[5, 5]]], [[3, 3]]);
+    const result = resolveTurn(state, { type: "play", seat: 0, tile: [3, 4], side: "left" }, 4);
+    if (!result.ok) throw new Error(result.error);
+
+    expect(result.score).toMatchObject({ reason: "domino", points: 4, multiplier: 4 });
   });
 
   it("devolve o erro da jogada inválida", () => {
@@ -101,6 +109,7 @@ describe("finishRound", () => {
     reason: "domino",
     dominoType: "double_both_ends",
     points: 4,
+    multiplier: 1,
     winnerTeam: 1,
     winnerSeat: 3,
   };
@@ -117,8 +126,15 @@ describe("finishRound", () => {
     expect(finishRound(domino, [3, 2], 6)).toMatchObject({ matchScore: [3, 6], matchWinner: 1 });
   });
 
-  it("trancado empatado não soma nada e volta a sair quem tem o 6|6", () => {
-    const tie: RoundScore = { reason: "blocked", dominoType: null, points: 0, winnerTeam: null, winnerSeat: null };
+  it("trancado não soma nada e volta a sair quem tem o 6|6", () => {
+    const tie: RoundScore = {
+      reason: "blocked",
+      dominoType: null,
+      points: 0,
+      multiplier: 1,
+      winnerTeam: null,
+      winnerSeat: null,
+    };
     expect(finishRound(tie, [1, 1], 4)).toEqual({
       matchScore: [1, 1],
       matchWinner: null,
