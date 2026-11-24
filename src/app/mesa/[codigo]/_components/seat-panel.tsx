@@ -1,8 +1,11 @@
-import { DominoTile } from "@/app/_components/domino-tile";
+import { TEAM_COLORS } from "@/app/_components/team-colors";
+import type { Team } from "@/lib/game";
 
 type SeatPanelProps = {
   name: string;
-  /** "nós" (a dupla do jogador) ou "eles". */
+  /** Dupla do jogador, que dá a cor do avatar. */
+  team: Team;
+  /** "nós" (a dupla de quem está vendo) ou "eles". */
   teamLabel: "nós" | "eles";
   tileCount: number;
   isTurn: boolean;
@@ -24,6 +27,7 @@ type SeatPanelProps = {
  */
 export function SeatPanel({
   name,
+  team,
   teamLabel,
   tileCount,
   isTurn,
@@ -49,11 +53,14 @@ export function SeatPanel({
           : "border-cream/15 bg-table-panel"
       } ${className}`}
     >
+      {/* No celular, sem espaço para o avatar, a cor da dupla vira uma faixa na lateral. */}
+      <span
+        aria-hidden
+        className={`absolute top-2 bottom-2 left-0 w-1 rounded-r-full sm:hidden ${TEAM_COLORS[team].bg}`}
+      />
       <div aria-hidden className="flex min-w-0 items-center gap-2">
         <span
-          className={`hidden size-7 flex-none place-items-center sm:grid rounded-full font-display text-[14px] font-black ${
-            teamLabel === "nós" ? "bg-mustard text-ink" : "bg-cream/85 text-ink"
-          }`}
+          className={`hidden size-7 flex-none place-items-center rounded-full font-display text-[14px] font-black text-ink sm:grid ${TEAM_COLORS[team].bg}`}
         >
           {name.charAt(0).toUpperCase()}
         </span>
@@ -79,8 +86,9 @@ export function SeatPanel({
               </svg>
             ) : null}
           </span>
-          <span className="block truncate text-[11px] leading-tight text-sage">
-            {teamLabel} · {countLabel}
+          <span className="block truncate text-[13px] leading-tight text-cream-soft">
+            {teamLabel}
+            <span className="hidden sm:inline"> · {countLabel}</span>
           </span>
         </span>
         {timed ? (
@@ -92,14 +100,16 @@ export function SeatPanel({
             {secondsLeft}s
           </span>
         ) : isTurn ? (
-          <span className="flex-none text-[11px] font-semibold text-mustard">na vez</span>
+          // No celular o painel é estreito: a borda dourada já marca a vez.
+          <span className="hidden flex-none text-[13px] font-semibold text-mustard sm:inline">na vez</span>
         ) : null}
       </div>
 
       {showTiles && tileCount > 0 ? (
-        <div aria-hidden className="flex flex-wrap gap-0.5">
+        // Peças viradas, em miniatura: blocos lisos, que continuam legíveis nesse tamanho.
+        <div aria-hidden className="flex flex-wrap gap-[3px]">
           {Array.from({ length: tileCount }, (_, index) => (
-            <DominoTile key={index} faceDown size={7} />
+            <span key={index} className="h-3.5 w-[7px] rounded-[2px] bg-brass/80" />
           ))}
         </div>
       ) : null}
@@ -118,7 +128,7 @@ export function SeatPanel({
       {passed ? (
         <span
           aria-hidden
-          className="absolute -top-2.5 right-2 rounded-full bg-mustard px-2 py-0.5 text-[11px] font-bold text-ink shadow"
+          className="absolute -top-2.5 right-2 rounded-full bg-mustard px-2 py-0.5 text-[13px] font-bold text-ink shadow"
         >
           Passou
         </span>

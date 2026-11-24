@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Cor da moldura de madeira, para a barra do navegador no celular acompanhar a mesa.
-  themeColor: "#231d13",
+  // Cor do tampo verde, para a barra do navegador no celular acompanhar a mesa.
+  themeColor: "#173b30",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

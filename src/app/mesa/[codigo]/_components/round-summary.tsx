@@ -28,8 +28,8 @@ export function RoundSummary({ round, players, viewerId, viewerTeam, titleId }: 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4 text-cream">
       <header className="text-center">
-        <p className="text-[13px] tracking-wide text-sage uppercase">Fim da rodada {round.number}</p>
-        <h2 id={titleId} className="font-wonk font-display mt-1 text-2xl leading-tight font-black">
+        <p className="text-[13px] font-semibold tracking-wide text-cream-soft uppercase">Fim da rodada {round.number}</p>
+        <h2 id={titleId} className="mt-1 text-[18px] leading-tight font-semibold">
           {describeRoundEnd(round)}
         </h2>
         <p className="mt-1 text-[15px] text-sage">

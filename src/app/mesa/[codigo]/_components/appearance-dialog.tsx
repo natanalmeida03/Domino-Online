@@ -36,7 +36,7 @@ function StyleCard({ name, checked, isCurrent, label, onSelect, children }: Styl
         <span className="flex flex-1 items-start justify-center">{children}</span>
         <span className="flex flex-col items-center gap-1 sm:flex-row sm:justify-between sm:px-1">
           <span className="text-[14px] font-semibold text-pine">{label}</span>
-          {isCurrent && <span className="text-[10px] font-medium text-moss">Atual</span>}
+          {isCurrent && <span className="text-[13px] font-medium text-moss">Atual</span>}
         </span>
       </span>
     </label>

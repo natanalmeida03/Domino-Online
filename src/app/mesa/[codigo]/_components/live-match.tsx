@@ -300,6 +300,12 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     return () => clearTimeout(timer);
   }, [round, match, reload]);
 
+  // A página nasce como "Sala de espera"; durante o jogo, o título da aba acompanha a partida.
+  const matchFinished = match?.status === "finished";
+  useEffect(() => {
+    document.title = `${matchFinished ? "Fim de partida" : "Partida"} · Dominó Online`;
+  }, [matchFinished]);
+
   if (failed && !data) {
     return <RoomMessage title="Não foi possível carregar a partida." />;
   }

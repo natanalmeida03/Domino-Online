@@ -1,23 +1,30 @@
+import { ClockIcon, TrophyIcon } from "@/app/_components/icons";
 import { describeRules, type HouseRules } from "@/lib/room/waiting-room";
 
-/** Resumo compacto das regras da casa, para quem não é anfitrião (só leitura). */
+/**
+ * Regras da casa numa linha só, com ícones (troféu 4, relógio 30 s), para quem não é
+ * anfitrião (só leitura). O texto completo fica para os leitores de tela.
+ */
 export function RulesSummary({ rules }: { rules: HouseRules }) {
+  const [scoreText, timeText] = describeRules(rules);
   return (
-    <section aria-labelledby="rules-summary-title">
-      <h2 id="rules-summary-title" className="text-[13px] font-medium text-sage">
+    <section aria-labelledby="rules-summary-title" className="mt-3">
+      <h2 id="rules-summary-title" className="sr-only">
         Regras da casa
       </h2>
-      <ul className="mt-3 flex flex-wrap gap-2">
-        {describeRules(rules).map((rule) => (
-          <li
-            key={rule}
-            className="rounded-full border border-field-border-soft bg-field px-3 py-1.5 text-xs font-semibold text-cream"
-          >
-            {rule}
-          </li>
-        ))}
+      <ul className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[16px] font-semibold text-cream">
+        <li className="flex items-center gap-1.5" title={scoreText}>
+          <TrophyIcon size={18} className="text-mustard" />
+          <span aria-hidden>{rules.targetScore}</span>
+          <span className="sr-only">{scoreText}</span>
+        </li>
+        <li className="flex items-center gap-1.5" title={timeText}>
+          <ClockIcon size={18} className="text-mustard" />
+          <span aria-hidden>{rules.turnTime === null ? "Livre" : `${rules.turnTime} s`}</span>
+          <span className="sr-only">{timeText}</span>
+        </li>
       </ul>
-      <p className="mt-3 text-[11px] text-sage">Definidas pelo anfitrião.</p>
+      <p className="mt-1 text-[13px] text-sage">Regras definidas pelo anfitrião.</p>
     </section>
   );
 }

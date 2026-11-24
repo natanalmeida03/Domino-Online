@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { MinusIcon, PlusIcon } from "@/app/_components/icons";
 import {
   clampTargetScore,
   TARGET_SCORE_MAX,
@@ -21,97 +22,96 @@ const TURN_TIME_OPTIONS: readonly Option<TurnTime>[] = [
   { value: null, label: "Livre" },
 ];
 
-function RuleRow({
-  labelId,
-  hintId,
-  label,
-  hint,
-  children,
-}: {
-  labelId: string;
-  hintId: string;
-  label: ReactNode;
-  hint: string;
-  children: ReactNode;
-}) {
+/** Espera entre o último clique no − / + e o envio dos pontos. */
+const SCORE_DEBOUNCE_MS = 400;
+
+const stepButton =
+  "flex size-11 flex-none items-center justify-center rounded-md text-cream transition-colors enabled:hover:bg-felt-card disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mustard";
+
+function RuleRow({ labelId, label, children }: { labelId: string; label: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <p id={labelId} className="text-[14px] font-medium text-cream">
-          {label}
-        </p>
-        <p id={hintId} className="mt-1.5 text-[11px] text-sage">
-          {hint}
-        </p>
-      </div>
-      <div className="w-[170px] shrink-0 sm:w-[258px]">{children}</div>
+    <div className="flex flex-col gap-2">
+      <p id={labelId} className="text-[14px] font-medium text-cream-soft">
+        {label}
+      </p>
+      {children}
     </div>
   );
 }
 
 /**
- * "Regras da casa" editáveis: pontos para vencer e tempo por jogada. A partida é sempre em
- * duplas, então não há escolha de formato. Só o anfitrião vê este bloco; os demais veem o
- * resumo de `RulesSummary`.
+ * "Regras da casa" editáveis: pontos para vencer (− 4 +) e tempo por jogada. A partida é
+ * sempre em duplas, então não há escolha de formato. Só o anfitrião vê este bloco; os demais
+ * veem o resumo de `RulesSummary`.
  */
 export function HouseRules({ rules, onChange }: HouseRulesProps) {
   const id = useId();
-  const [scoreDraft, setScoreDraft] = useState<string | null>(null);
+  // O número muda na hora a cada clique; só o valor final vai para o servidor.
+  const [draft, setDraft] = useState<number | null>(null);
+  const [seen, setSeen] = useState(rules.targetScore);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  if (rules.targetScore !== seen) {
+    setSeen(rules.targetScore);
+    if (draft === rules.targetScore) setDraft(null);
+  }
+  const score = draft ?? rules.targetScore;
 
-  function commitScore(raw: string) {
-    setScoreDraft(null);
-    const score = clampTargetScore(Number(raw));
-    if (score !== rules.targetScore) onChange({ ...rules, targetScore: score });
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function setScore(next: number) {
+    const value = clampTargetScore(next);
+    if (value === score) return;
+    setDraft(value);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (value !== rules.targetScore) onChange({ ...rules, targetScore: value });
+      else setDraft(null);
+    }, SCORE_DEBOUNCE_MS);
   }
 
   return (
     <section aria-labelledby={`${id}-title`}>
-      <h2
-        id={`${id}-title`}
-        className="font-wonk font-display text-2xl leading-[1.25] font-black text-cream"
-      >
+      <h2 id={`${id}-title`} className="text-[15px] font-semibold text-cream">
         Regras da casa
       </h2>
 
-      <div className="mt-10 flex flex-col gap-[51px]">
-        <RuleRow
-          labelId={`${id}-score`}
-          hintId={`${id}-score-hint`}
-          label={<label htmlFor={`${id}-score-input`}>Pontos para vencer</label>}
-          hint="Escolha a quantidade"
-        >
-          <div className="flex h-11 items-center rounded-lg border border-field-border bg-field pr-[21px] pl-4 transition-colors focus-within:border-mustard focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-mustard">
-            <input
-              id={`${id}-score-input`}
-              type="number"
-              inputMode="numeric"
-              min={TARGET_SCORE_MIN}
-              max={TARGET_SCORE_MAX}
-              step={1}
-              aria-describedby={`${id}-score-hint`}
-              value={scoreDraft ?? String(rules.targetScore)}
-              onChange={(event) => setScoreDraft(event.target.value)}
-              onBlur={(event) => commitScore(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") commitScore(event.currentTarget.value);
-              }}
-              className="w-full min-w-0 [appearance:textfield] bg-transparent text-[21px] font-semibold text-cream outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-            />
-            <span aria-hidden className="shrink-0 text-xs text-sage">
-              pontos
-            </span>
+      <div className="mt-4 flex flex-col gap-5 rounded-2xl border border-cream/10 bg-ink/20 p-4">
+        <RuleRow labelId={`${id}-score`} label="Pontos para vencer">
+          <div
+            role="group"
+            aria-labelledby={`${id}-score`}
+            className="flex h-11 items-center rounded-lg bg-field"
+          >
+            <button
+              type="button"
+              aria-label="Menos pontos"
+              disabled={score <= TARGET_SCORE_MIN}
+              onClick={() => setScore(score - 1)}
+              className={stepButton}
+            >
+              <MinusIcon size={18} />
+            </button>
+            <output
+              aria-live="polite"
+              className="flex-1 text-center text-[15px] font-semibold text-cream tabular-nums"
+            >
+              {score} {score === 1 ? "ponto" : "pontos"}
+            </output>
+            <button
+              type="button"
+              aria-label="Mais pontos"
+              disabled={score >= TARGET_SCORE_MAX}
+              onClick={() => setScore(score + 1)}
+              className={stepButton}
+            >
+              <PlusIcon size={18} />
+            </button>
           </div>
         </RuleRow>
 
-        <RuleRow
-          labelId={`${id}-time`}
-          hintId={`${id}-time-hint`}
-          label="Tempo por jogada"
-          hint="A cada turno"
-        >
+        <RuleRow labelId={`${id}-time`} label="Tempo por jogada">
           <OptionGroup
             labelledBy={`${id}-time`}
-            describedBy={`${id}-time-hint`}
             value={rules.turnTime}
             options={TURN_TIME_OPTIONS}
             onChange={(turnTime) => onChange({ ...rules, turnTime })}

@@ -55,7 +55,7 @@ export function OptionGroup<T>({
             }}
             className="peer sr-only"
           />
-          <span className="flex flex-1 cursor-pointer items-center justify-center rounded-md px-2 text-center text-xs font-medium text-sage transition-colors peer-checked:bg-mustard peer-checked:font-bold peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-mustard peer-disabled:cursor-default peer-[:disabled:not(:checked)]:opacity-50 peer-[:enabled:not(:checked)]:hover:text-cream">
+          <span className="flex flex-1 cursor-pointer items-center justify-center rounded-md px-2 text-center text-[14px] font-medium text-cream-soft transition-colors peer-checked:bg-mustard peer-checked:font-bold peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-mustard peer-disabled:cursor-default peer-[:disabled:not(:checked)]:opacity-50 peer-[:enabled:not(:checked)]:hover:text-cream">
             {option.label}
           </span>
         </label>

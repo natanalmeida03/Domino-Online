@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RULES, type RoomPlayer, type WaitingRoomState } from "@/lib/room/waiting-room";
 import { WaitingRoom, type WaitingRoomProps } from "./waiting-room";
@@ -76,11 +76,11 @@ describe("WaitingRoom", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<WaitingRoomDemo code="7K4P2" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhar convite" }));
 
-    expect(await screen.findByRole("button", { name: "Link copiado!" })).toBeInTheDocument();
+    // Sem o compartilhamento do aparelho (como no jsdom), o link vai para a área de transferência.
+    expect(await screen.findByText("Link do convite copiado.")).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/mesa/7K4P2`);
-    expect(screen.getByText("Link do convite copiado.")).toBeInTheDocument();
   });
 
   it("copia só o código da mesa", async () => {
@@ -90,17 +90,15 @@ describe("WaitingRoom", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Copiar código" }));
 
-    expect(await screen.findByRole("button", { name: "Código copiado!" })).toBeInTheDocument();
+    expect(await screen.findByText("Código da mesa copiado.")).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith("7K4P2");
-    expect(screen.getByRole("button", { name: "Copiar link" })).toBeInTheDocument();
-    expect(screen.getByText("Código da mesa copiado.")).toBeInTheDocument();
   });
 
   it("mostra o link quando não consegue copiar", async () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     render(<WaitingRoomDemo code="7K4P2" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhar convite" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       `${window.location.origin}/mesa/7K4P2`,
@@ -205,16 +203,26 @@ describe("WaitingRoom", () => {
     expect(screen.queryByRole("menuitem", { name: "Remover da mesa" })).not.toBeInTheDocument();
   });
 
-  it("deixa o anfitrião alterar as regras", () => {
+  it("deixa o anfitrião alterar as regras", async () => {
     const props = renderRoom();
 
     fireEvent.click(screen.getByRole("radio", { name: "60 s" }));
     expect(props.onRulesChange).toHaveBeenLastCalledWith({ ...DEFAULT_RULES, turnTime: 60 });
 
-    const score = screen.getByLabelText("Pontos para vencer");
-    fireEvent.change(score, { target: { value: "50" } });
-    fireEvent.blur(score);
-    expect(props.onRulesChange).toHaveBeenLastCalledWith({ ...DEFAULT_RULES, targetScore: 20 });
+    const score = screen.getByRole("group", { name: "Pontos para vencer" });
+    expect(within(score).getByText("4 pontos")).toBeInTheDocument();
+    // Cliques seguidos mudam o número na hora e mandam só o valor final.
+    const less = within(score).getByRole("button", { name: "Menos pontos" });
+    fireEvent.click(less);
+    fireEvent.click(less);
+    fireEvent.click(less);
+    // Singular no 1.
+    expect(within(score).getByText("1 ponto")).toBeInTheDocument();
+    expect(less).toBeDisabled();
+    await waitFor(() =>
+      expect(props.onRulesChange).toHaveBeenLastCalledWith({ ...DEFAULT_RULES, targetScore: 1 }),
+    );
+    expect(props.onRulesChange).toHaveBeenCalledTimes(2);
 
     expect(screen.getByRole("heading", { name: "Regras da casa" })).toBeInTheDocument();
   });
@@ -230,12 +238,11 @@ describe("WaitingRoom", () => {
     renderRoom({ viewerId: "rafa" });
 
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Pontos para vencer")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Pontos para vencer" })).not.toBeInTheDocument();
     const summary = screen.getByRole("region", { name: "Regras da casa" });
-    expect(within(summary).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "4 pontos para vencer",
-      "30 s por jogada",
-    ]);
+    expect(within(summary).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(summary).getByText("4 pontos para vencer")).toBeInTheDocument();
+    expect(within(summary).getByText("30 s por jogada")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Iniciar partida" })).not.toBeInTheDocument();
     // Só move a si mesmo e não remove ninguém.
     expect(screen.queryByRole("button", { name: "Mudar Marina de time" })).not.toBeInTheDocument();
@@ -369,7 +376,7 @@ describe("WaitingRoom", () => {
     it("quem não é anfitrião não vê o botão de adicionar bot", () => {
       renderRoom({ viewerId: "rafa", onAddBot: vi.fn() });
       expect(screen.queryByRole("button", { name: /Adicionar bot/ })).not.toBeInTheDocument();
-      expect(within(team(2)).getByText("Arraste um jogador para cá")).toBeInTheDocument();
+      expect(within(team(2)).getByRole("button", { name: "Convidar jogador" })).toBeInTheDocument();
     });
   });
 });

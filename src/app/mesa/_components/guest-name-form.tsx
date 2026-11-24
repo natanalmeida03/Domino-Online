@@ -43,7 +43,7 @@ export function GuestNameForm({ submitLabel, onReady }: GuestNameFormProps) {
 
   return (
     <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col">
-      <label htmlFor={inputId} className="text-[13px] font-medium text-cream">
+      <label htmlFor={inputId} className="text-[14px] font-medium text-cream">
         Seu nome
       </label>
       <input

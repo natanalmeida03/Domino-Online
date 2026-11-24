@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { DecorTile } from "./_components/decor-tile";
 import { HomeForm } from "./_components/home-form";
+import { IconLink } from "./_components/icon-button";
+import { HelpIcon } from "./_components/icons";
 import { TableFrame } from "./_components/table-frame";
 
 export default function Home() {
@@ -43,16 +44,11 @@ export default function Home() {
         className="bottom-[136px] left-[227px] hidden h-[146px] w-[94px] lg:flex"
       />
 
-      <header className="relative flex items-start justify-between gap-4 px-6 pt-6 sm:pt-[38px] sm:pr-[86px] sm:pl-[43px]">
-        <p className="pt-0.5 text-[11px] font-semibold text-sage-muted uppercase">
+      <header className="relative flex items-center justify-between gap-4 px-6 pt-5 sm:px-10 sm:pt-8">
+        <p className="text-[13px] font-semibold tracking-wide text-cream-soft uppercase">
           Bom jogo. Boa companhia.
         </p>
-        <Link
-          href="/como-jogar"
-          className="rounded text-[13px] font-medium text-cream-soft transition-colors hover:text-mustard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mustard"
-        >
-          Como jogar
-        </Link>
+        <IconLink href="/como-jogar" label="Como jogar" icon={<HelpIcon />} />
       </header>
 
       <div className="relative flex flex-1 flex-col items-center justify-center px-6 py-12 sm:pb-[104px]">
@@ -72,7 +68,7 @@ export default function Home() {
         </div>
       </div>
 
-      <footer className="relative px-6 pb-12 text-center text-[13px] text-sage sm:pb-24">
+      <footer className="relative px-6 pb-10 text-center text-[14px] text-sage sm:pb-16">
         Cada um na sua tela. Todo mundo na mesma mesa.
       </footer>
     </TableFrame>
