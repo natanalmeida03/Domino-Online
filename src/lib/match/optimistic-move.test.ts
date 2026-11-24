@@ -82,6 +82,46 @@ describe("applyOptimisticMove", () => {
     expect(applyOptimisticMove(opening, 0, { type: "play", tile: [6, 3], side: "right" }, NOW)).toBeNull();
   });
 
+  it("na batida, mostra a rodada encerrada na hora, sem passar a vez", () => {
+    const data = makeRound({ tileCounts: [1, 6, 6, 5], multiplier: 2 }, [[6, 3]]);
+    const next = applyOptimisticMove(data, 0, { type: "play", tile: [6, 3], side: "right" }, NOW);
+    expect(next!.hand).toEqual([]);
+    expect(next!.round).toMatchObject({
+      status: "finished",
+      currentSeat: 0,
+      endReason: "domino",
+      dominoType: "simple",
+      winnerTeam: 0,
+      winnerSeat: 0,
+      // Batida simples valendo 2x.
+      points: 2,
+      tileCounts: [0, 6, 6, 5],
+      finalHands: null,
+    });
+    expect(next!.match.score).toEqual([2, 0]);
+  });
+
+  it("pontua a batida de bucha nas duas pontas", () => {
+    const data = makeRound({ board: { tiles: [[2, 6], [6, 2]], openingTile: null } }, [[2, 2]]);
+    const next = applyOptimisticMove(data, 0, { type: "play", tile: [2, 2], side: "left" }, NOW);
+    expect(next!.round).toMatchObject({ dominoType: "double_both_ends", points: 4 });
+  });
+
+  it("no trancado, mostra a rodada encerrada sem vencedor", () => {
+    const board = { tiles: [[0, 0], [0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 0], [0, 5], [5, 6]] as Tile[], openingTile: null };
+    const data = makeRound({ board }, [[6, 0], [1, 1]]);
+    const next = applyOptimisticMove(data, 0, { type: "play", tile: [6, 0], side: "right" }, NOW);
+    expect(next!.round).toMatchObject({
+      status: "finished",
+      currentSeat: 0,
+      endReason: "blocked",
+      winnerTeam: null,
+      winnerSeat: null,
+      points: 0,
+    });
+    expect(next!.match.score).toEqual([0, 0]);
+  });
+
   it("não aplica jogadas que o servidor recusaria", () => {
     const play = { type: "play" as const, tile: [6, 3] as Tile, side: "right" as const };
     expect(applyOptimisticMove(makeRound({ currentSeat: 1 }), 0, play, NOW)).toBeNull();
@@ -108,6 +148,15 @@ describe("roundToShow", () => {
     expect(roundToShow(newRound, optimistic)).toBe(newRound);
     const finished = makeRound({ status: "finished" });
     expect(roundToShow(finished, optimistic)).toBe(finished);
+  });
+
+  it("mostra o fim de rodada otimista até o servidor gravar a batida", () => {
+    const beforeDomino = makeRound({}, [[6, 3]]);
+    const domino = applyOptimisticMove(beforeDomino, 0, { type: "play", tile: [6, 3], side: "right" }, NOW);
+    expect(roundToShow(beforeDomino, domino)).toBe(domino);
+    // A próxima rodada já começou: o resumo vem da rodada anterior, do servidor.
+    const nextRound = makeRound({ id: "r2", moveCount: 0 });
+    expect(roundToShow(nextRound, domino)).toBe(nextRound);
   });
 
   it("sem estado otimista, mostra o do servidor", () => {

@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { startNextRound } from "@/app/_actions/match";
 import { sessionUserId } from "@/app/_actions/player-session";
 import { isAway, turnLimitSeconds } from "@/lib/match/absence";
@@ -277,10 +278,14 @@ async function submitMove(
         case "ok":
           if (recorded.round_finished && !recorded.match_finished) {
             // Começa a próxima rodada (sai quem bateu, ou quem tem o 6|6 depois de um
-            // trancado). Se falhar, qualquer jogador
-            // consegue começar depois, pela tela de resumo da rodada.
-            const next = await startNextRound(round.matchId);
-            if (!next.ok) console.error("Falha ao começar a próxima rodada:", next.error);
+            // trancado) depois de responder: a tela mostra o fim da rodada sem esperar a
+            // próxima ser criada. Se falhar, qualquer jogador consegue começar depois, pela
+            // tela de resumo da rodada.
+            const matchId = round.matchId;
+            after(async () => {
+              const next = await startNextRound(matchId);
+              if (!next.ok) console.error("Falha ao começar a próxima rodada:", next.error);
+            });
           }
           return { ok: true };
         case "conflict":
