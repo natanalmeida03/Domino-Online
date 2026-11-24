@@ -5,12 +5,19 @@
  */
 
 import {
+  DOMINO_POINTS,
+  addRoundScore,
   canPlay,
   fits,
+  getDominoType,
+  isBoardLocked,
+  multiplyPoints,
   nextSeat,
   placeTile,
   sameTile,
   seatsToPlay,
+  teamOf,
+  type RoundScore,
   type Seat,
   type Side,
   type Tile,
@@ -23,8 +30,10 @@ export type OptimisticMove = { type: "play"; tile: Tile; side: Side } | { type: 
 const RECENT_MOVES = 5;
 
 /**
- * Estado da rodada depois da jogada de `seat`, calculado no cliente. Devolve `null` se a
- * jogada não pode ser aplicada (não é a vez, a peça não está na mão ou não encaixa, ou o
+ * Estado da rodada depois da jogada de `seat`, calculado no cliente. Se a jogada encerra a
+ * rodada (a batida, ou o trancado, que dá para ver só pela mesa), o estado já vem como
+ * rodada encerrada, sem passar a vez; as peças que sobraram chegam depois, do servidor.
+ * Devolve `null` se a jogada não pode ser aplicada (não é a vez, a peça não está na mão ou não encaixa, ou o
  * jogador tem peça e tentou passar): aí a tela espera o servidor.
  */
 export function applyOptimisticMove(
@@ -56,7 +65,7 @@ export function applyOptimisticMove(
     recent = { id, seat, type: "pass" };
   }
 
-  return {
+  const next: PlayerRound = {
     ...data,
     hand: nextHand,
     recentMoves: [recent, ...data.recentMoves].slice(0, RECENT_MOVES),
@@ -71,6 +80,52 @@ export function applyOptimisticMove(
       turnStartedAt: now.toISOString(),
     },
   };
+
+  if (move.type !== "play") return next;
+  const score = optimisticRoundEnd(data, seat, move.tile, nextHand.length === 0, board);
+  if (score === null) return next;
+  return {
+    ...next,
+    match: { ...match, score: addRoundScore(match.score, score) },
+    round: {
+      ...next.round,
+      status: "finished",
+      // A rodada acabou: a vez não passa para ninguém.
+      currentSeat: seat,
+      endReason: score.reason,
+      dominoType: score.dominoType,
+      winnerTeam: score.winnerTeam,
+      winnerSeat: score.winnerSeat,
+      points: score.points,
+    },
+  };
+}
+
+/** Pontuação da rodada se a peça de `seat` a encerrou (batida ou trancado), ou `null`. */
+function optimisticRoundEnd(
+  data: PlayerRound,
+  seat: Seat,
+  tile: Tile,
+  emptyHand: boolean,
+  board: PlayerRound["round"]["board"],
+): RoundScore | null {
+  const { multiplier } = data.round;
+  if (emptyHand) {
+    // Mesma conta de `scoreRound`, com a mesa de antes da peça.
+    const dominoType = getDominoType(data.round.board, { tile });
+    return {
+      reason: "domino",
+      winnerTeam: teamOf(seat),
+      winnerSeat: seat,
+      dominoType,
+      points: multiplyPoints(DOMINO_POINTS[dominoType], multiplier),
+      multiplier,
+    };
+  }
+  if (isBoardLocked(board)) {
+    return { reason: "blocked", winnerTeam: null, winnerSeat: null, dominoType: null, points: 0, multiplier };
+  }
+  return null;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { sameTile } from "./tiles";
+import { MAX_PIP, sameTile } from "./tiles";
 import type { Board, Hand, Side, Tile, ValidMove } from "./types";
 
 export function createBoard(openingTile: Tile | null = null): Board {
@@ -59,4 +59,18 @@ export function getValidMoves(hand: Hand, board: Board): ValidMove[] {
 
 export function canPlay(hand: Hand, board: Board): boolean {
   return getValidMoves(hand, board).length > 0;
+}
+
+/**
+ * A mesa está trancada só de olhar para ela: as duas pontas têm o mesmo número e as 7 peças
+ * com esse número já estão na mesa. Como as 28 peças estão distribuídas, esse é o único
+ * jeito de ninguém conseguir jogar (com pontas diferentes, sobraria peça de uma delas). Serve
+ * para o cliente saber do trancado sem ver as mãos dos outros.
+ */
+export function isBoardLocked(board: Board): boolean {
+  const ends = getEnds(board);
+  if (ends === null || ends[0] !== ends[1]) return false;
+  const pip = ends[0];
+  const onBoard = board.tiles.filter((tile) => tile[0] === pip || tile[1] === pip).length;
+  return onBoard === MAX_PIP + 1;
 }

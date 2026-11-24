@@ -11,6 +11,14 @@ let lists: Record<string, Row[]> = {};
 const rpc = vi.fn();
 const sessionUserId = vi.fn();
 const startNextRound = vi.fn();
+/** Tarefas agendadas com `after()`, que o Next roda depois de responder. */
+let afterTasks: (() => unknown)[] = [];
+
+async function runAfterTasks() {
+  const tasks = afterTasks;
+  afterTasks = [];
+  for (const task of tasks) await task();
+}
 
 const admin = {
   rpc,
@@ -31,6 +39,7 @@ const admin = {
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => admin }));
 vi.mock("@/app/_actions/player-session", () => ({ sessionUserId: () => sessionUserId() }));
 vi.mock("@/app/_actions/match", () => ({ startNextRound: (id: string) => startNextRound(id) }));
+vi.mock("next/server", () => ({ after: (task: () => unknown) => void afterTasks.push(task) }));
 
 const players = ["ana", "rafa", "lu", "bia"];
 
@@ -67,6 +76,7 @@ function recordArgs(call = 0) {
 describe("playTile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    afterTasks = [];
     vi.spyOn(console, "error").mockImplementation(() => {});
     sessionUserId.mockResolvedValue("ana");
     startNextRound.mockResolvedValue({ ok: true, roundId: "r2" });
@@ -203,6 +213,9 @@ describe("playTile", () => {
       match_score: [4, 1],
       match_winner: 0,
     });
+    // A próxima rodada só começa depois da resposta.
+    expect(startNextRound).not.toHaveBeenCalled();
+    await runAfterTasks();
     expect(startNextRound).toHaveBeenCalledWith("partida-1");
   });
 
@@ -232,6 +245,7 @@ describe("playTile", () => {
       error: null,
     });
     await expect(playTile(ROUND_ID, [3, 6], "left")).resolves.toEqual({ ok: true });
+    await runAfterTasks();
     expect(startNextRound).not.toHaveBeenCalled();
   });
 
@@ -244,6 +258,7 @@ describe("playTile", () => {
 describe("passTurn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    afterTasks = [];
     sessionUserId.mockResolvedValue("ana");
     rpc.mockResolvedValue({
       data: [{ status: "ok", round_finished: false, match_finished: false }],
@@ -265,6 +280,7 @@ describe("passTurn", () => {
 describe("claimTurnTimeout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    afterTasks = [];
     sessionUserId.mockResolvedValue("bia");
     rpc.mockResolvedValue({
       data: [{ status: "ok", round_finished: false, match_finished: false }],
@@ -334,6 +350,7 @@ describe("claimTurnTimeout", () => {
 describe("playBotTurn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    afterTasks = [];
     vi.spyOn(console, "error").mockImplementation(() => {});
     sessionUserId.mockResolvedValue("ana");
     startNextRound.mockResolvedValue({ ok: true, roundId: "r2" });

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { canPlay, createBoard, fits, getEnds, getValidMoves, placeTile } from "./board";
+import { canPlay, createBoard, fits, getEnds, getValidMoves, isBoardLocked, placeTile } from "./board";
+import { createSeededRng } from "./deal";
+import { dealRound, isRoundOver } from "./round";
+import { resolveTurn, timeoutMove } from "./turn";
 import type { Board, Tile } from "./types";
 
 const boardOf = (...tiles: Tile[]): Board => ({ tiles, openingTile: null });
@@ -72,5 +75,37 @@ describe("getValidMoves e canPlay", () => {
   it("diz quando o jogador não tem jogada", () => {
     expect(canPlay([[0, 1], [2, 2]], boardOf([3, 5]))).toBe(false);
     expect(canPlay([[0, 1], [2, 5]], boardOf([3, 5]))).toBe(true);
+  });
+});
+
+describe("isBoardLocked", () => {
+  it("tranca com as pontas iguais e as 7 peças do número na mesa", () => {
+    expect(isBoardLocked(boardOf([0, 0], [0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 0], [0, 5], [5, 6], [6, 0]))).toBe(true);
+  });
+
+  it("não tranca com pontas diferentes, faltando peça ou na mesa vazia", () => {
+    expect(isBoardLocked(createBoard())).toBe(false);
+    expect(isBoardLocked(boardOf([6, 6]))).toBe(false);
+    expect(isBoardLocked(boardOf([0, 0], [0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 0], [0, 5], [5, 6]))).toBe(false);
+    expect(isBoardLocked(boardOf([0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 0]))).toBe(false);
+  });
+
+  it("concorda com o trancado calculado pelas mãos em partidas sorteadas", () => {
+    let blocked = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      let state = dealRound(createSeededRng(seed));
+      while (isRoundOver(state) === null) {
+        const turn = resolveTurn(state, timeoutMove(state));
+        if (!turn.ok) throw new Error(turn.error);
+        state = turn.state;
+        const outcome = isRoundOver(state);
+        if (outcome?.reason !== "domino") {
+          expect(isBoardLocked(state.board)).toBe(outcome?.reason === "blocked");
+        }
+        if (outcome?.reason === "blocked") blocked++;
+      }
+    }
+    // Garante que o sorteio passou por algum trancado.
+    expect(blocked).toBeGreaterThan(0);
   });
 });
