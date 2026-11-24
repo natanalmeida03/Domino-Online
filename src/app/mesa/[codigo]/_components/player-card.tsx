@@ -39,6 +39,8 @@ type PlayerCardProps = {
   onDragMove?: (event: PointerEvent<HTMLButtonElement>) => void;
   onDragEnd?: (event: PointerEvent<HTMLButtonElement>) => void;
   isDragging?: boolean;
+  /** Outro jogador está sendo arrastado sobre este cartão: soltar troca os dois. */
+  isSwapTarget?: boolean;
   style?: CSSProperties;
   cardRef?: Ref<HTMLLIElement>;
 };
@@ -161,6 +163,7 @@ export function PlayerCard({
   onDragMove,
   onDragEnd,
   isDragging = false,
+  isSwapTarget = false,
   style,
   cardRef,
 }: PlayerCardProps) {
@@ -198,7 +201,9 @@ export function PlayerCard({
       } ${
         isDragging
           ? "z-20 shadow-[0_12px_28px_rgb(0_0_0/0.4)] ring-2 ring-mustard"
-          : "transition-shadow"
+          : isSwapTarget
+            ? "ring-2 ring-mustard ring-offset-2 ring-offset-felt transition-shadow"
+            : "transition-shadow"
       }`}
     >
       {canMove ? (
@@ -240,6 +245,12 @@ export function PlayerCard({
         <p className="mt-0.5 truncate text-[13px] text-sage">{meta}</p>
         {player.isReady ? <span className="sr-only">Pronto</span> : null}
       </div>
+
+      {isSwapTarget ? (
+        <span className="shrink-0 rounded-full bg-mustard/15 px-2 py-0.5 text-[12px] font-semibold text-mustard">
+          Trocar
+        </span>
+      ) : null}
 
       {actions.length > 0 && <PlayerMenu playerName={displayName} actions={actions} />}
     </li>
