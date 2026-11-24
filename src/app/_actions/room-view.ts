@@ -17,6 +17,8 @@ export type RoomView =
       kind: "playing";
       roomId: string;
       viewerId: string;
+      /** Anfitrião da mesa: só ele pode cancelar a partida. */
+      hostId: string;
       players: SeatedPlayer[];
       /** Pontos para vencer a partida. */
       targetScore: number;
@@ -74,6 +76,7 @@ export async function loadRoomView(
       kind: "playing",
       roomId: room.id,
       viewerId,
+      hostId: room.host_id,
       targetScore: room.target_score,
       turnTime: room.turn_time,
       players: players

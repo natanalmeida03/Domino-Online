@@ -321,6 +321,10 @@ export type Database = {
         }
         Returns: string
       }
+      cancel_match: {
+        Args: { p_close_room?: boolean; p_room_id: string; p_user_id: string }
+        Returns: string
+      }
       cleanup_abandoned_rooms: {
         Args: never
         Returns: {
@@ -395,7 +399,7 @@ export type Database = {
       board_side: "left" | "right"
       bot_level: "easy" | "medium" | "hard"
       domino_type: "simple" | "double" | "both_ends" | "double_both_ends"
-      match_status: "playing" | "finished"
+      match_status: "playing" | "finished" | "cancelled"
       move_type: "play" | "pass"
       room_status: "waiting" | "playing" | "finished"
       room_visibility: "public" | "private"
@@ -531,7 +535,7 @@ export const Constants = {
       board_side: ["left", "right"],
       bot_level: ["easy", "medium", "hard"],
       domino_type: ["simple", "double", "both_ends", "double_both_ends"],
-      match_status: ["playing", "finished"],
+      match_status: ["playing", "finished", "cancelled"],
       move_type: ["play", "pass"],
       room_status: ["waiting", "playing", "finished"],
       room_visibility: ["public", "private"],

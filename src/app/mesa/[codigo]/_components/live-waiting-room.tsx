@@ -17,6 +17,12 @@ import {
   type RoomActionResult,
 } from "@/app/_actions/waiting-room";
 import { RoomMessage } from "@/app/mesa/_components/room-message";
+import {
+  CANCEL_NOTICE,
+  browserStorage,
+  clearCancelNotice,
+  hasCancelNotice,
+} from "@/lib/match/cancel-notice";
 import { withPresence } from "@/lib/room/room-snapshot";
 import { createClient } from "@/lib/supabase/client";
 import { WaitingRoom } from "./waiting-room";
@@ -40,6 +46,8 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
   const [online, setOnline] = useState<ReadonlySet<string> | null>(null);
   const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Aviso de que o anfitrião cancelou a partida (só para quem foi trazido de volta). */
+  const [notice, setNotice] = useState<string | null>(null);
   const channel = useRef<RealtimeChannel | null>(null);
   const loading = useRef(false);
   const reloadAgain = useRef(false);
@@ -120,6 +128,24 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
     };
   }, [code, roomId, viewerId, reload]);
 
+  // Mostra uma vez o aviso deixado pela tela da partida. Só apaga quando mostra: no Strict
+  // Mode o efeito roda duas vezes, e a primeira é desfeita antes do tempo.
+  useEffect(() => {
+    const storage = browserStorage();
+    if (!hasCancelNotice(storage, roomId)) return;
+    const timer = setTimeout(() => {
+      clearCancelNotice(storage, roomId);
+      setNotice(CANCEL_NOTICE);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [roomId]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), ERROR_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   useEffect(() => {
     if (!error) return;
     const timer = setTimeout(() => setError(null), ERROR_TIMEOUT_MS);
@@ -175,6 +201,14 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
           router.push("/");
         }}
       />
+      {notice && !error && (
+        <p
+          role="status"
+          className="fixed inset-x-4 bottom-6 z-50 mx-auto max-w-[420px] rounded-lg border border-mustard bg-field px-4 py-3 text-center text-[14px] font-medium text-cream shadow-lg"
+        >
+          {notice}
+        </p>
+      )}
       {error && (
         <p
           role="alert"

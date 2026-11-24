@@ -34,7 +34,8 @@ export type PublicRound = {
 
 export type PublicMatch = {
   id: string;
-  status: "playing" | "finished";
+  /** `cancelled`: o anfitrião cancelou a partida, sem vencedor. */
+  status: "playing" | "finished" | "cancelled";
   /** Pontos da dupla 0 e da dupla 1. */
   score: MatchScore;
   winnerTeam: Team | null;
