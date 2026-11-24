@@ -17,6 +17,10 @@
 
 create type public.bot_level as enum ('easy', 'medium', 'hard');
 
+-- A chave antiga (room_id, user_id) sai antes de user_id aceitar nulo: coluna de chave
+-- primária não pode ser nula.
+alter table public.room_players drop constraint room_players_pkey;
+
 alter table public.room_players
   add column id uuid not null default gen_random_uuid(),
   add column bot_level public.bot_level,
@@ -24,7 +28,6 @@ alter table public.room_players
     constraint room_players_bot_name_length check (char_length(bot_name) between 1 and 40),
   alter column user_id drop not null;
 
-alter table public.room_players drop constraint room_players_pkey;
 alter table public.room_players add constraint room_players_pkey primary key (id);
 alter table public.room_players
   add constraint room_players_room_user_key unique (room_id, user_id),
