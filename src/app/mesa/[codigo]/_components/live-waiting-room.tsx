@@ -27,6 +27,10 @@ import {
 import { withPresence } from "@/lib/room/room-snapshot";
 import {
   movePlayerToTeam,
+  normalizeHouseRules,
+  removePlayer as removePlayerFromList,
+  setBotLevelOf,
+  setPlayerReady,
   swapPlayers as swapPlayersInList,
   type RoomPlayer,
   type WaitingRoomState,
@@ -39,18 +43,32 @@ type WaitingView = Extract<RoomView, { kind: "waiting" }>;
 /** Evento de broadcast que pede para todos na mesa recarregarem o estado. */
 const SYNC_EVENT = "sync";
 const ERROR_TIMEOUT_MS = 6000;
+/**
+ * Janela para juntar os eventos que chegam quase juntos (uma troca mexe em duas linhas de
+ * `room_players` e na `rooms`) numa recarga só.
+ */
+const RELOAD_DEBOUNCE_MS = 120;
 
 /** Mudança mostrada na hora, enquanto o servidor confirma a ação. */
 type PendingChange = {
   id: number;
-  apply: (room: WaitingRoomState) => readonly RoomPlayer[];
+  apply: (room: WaitingRoomState) => WaitingRoomState;
 };
+
+/** Mudança otimista só nos jogadores da mesa. */
+function onPlayers(
+  change: (room: WaitingRoomState) => readonly RoomPlayer[],
+): PendingChange["apply"] {
+  return (room) => ({ ...room, players: [...change(room)] });
+}
 
 /**
  * Sala de espera ligada ao Supabase. Recarrega o estado quando:
  * - muda algo em `room_players` ou `rooms` (Postgres Changes, filtrado pelo RLS);
- * - outro jogador avisa por broadcast que mudou a mesa (cobre quem foi removido, que deixa
- *   de receber as mudanças do banco).
+ * - o anfitrião avisa por broadcast que removeu alguém (quem foi removido deixa de receber
+ *   as mudanças do banco).
+ * Os eventos que chegam juntos viram uma recarga só. As ações do próprio jogador aparecem
+ * na hora (estado otimista), e a resposta do servidor traz o estado confirmado.
  * A Presence mostra quem está com a mesa aberta.
  */
 export function LiveWaitingRoom({ code, initialView }: { code: string; initialView: WaitingView }) {
@@ -69,6 +87,7 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
   const nextPendingId = useRef(0);
   /** Conta as respostas de ações aplicadas: uma recarga que cruza com uma delas é refeita. */
   const actionResults = useRef(0);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { roomId, viewerId } = initialView;
 
@@ -94,7 +113,8 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
         reloadAgain.current = false;
         const resultsBefore = actionResults.current;
         try {
-          const next = await getRoomView(code);
+          // A mesa está aberta e mudando: não precisa da limpeza das mesas paradas.
+          const next = await getRoomView(code, { closeStale: false });
           // Uma ação respondeu no meio: esta leitura pode ser de antes dela. Lê de novo.
           if (actionResults.current !== resultsBefore) reloadAgain.current = true;
           else apply(next);
@@ -105,6 +125,22 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
       loading.current = false;
     })();
   }, [apply, code]);
+
+  /** Recarga pedida por evento: as que chegam juntas viram uma só. */
+  const requestReload = useCallback(() => {
+    if (reloadTimer.current) return;
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      reload();
+    }, RELOAD_DEBOUNCE_MS);
+  }, [reload]);
+
+  useEffect(
+    () => () => {
+      if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const supabase = createClient();
@@ -121,14 +157,14 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "room_players", filter: `room_id=eq.${roomId}` },
-          reload,
+          requestReload,
         )
         .on(
           "postgres_changes",
           { event: "UPDATE", schema: "public", table: "rooms", filter: `id=eq.${roomId}` },
-          reload,
+          requestReload,
         )
-        .on("broadcast", { event: SYNC_EVENT }, reload)
+        .on("broadcast", { event: SYNC_EVENT }, requestReload)
         .on("presence", { event: "sync" }, () => {
           setOnline(new Set(Object.keys(current.presenceState())));
         })
@@ -148,7 +184,7 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
       channel.current = null;
       if (room) void supabase.removeChannel(room);
     };
-  }, [code, roomId, viewerId, reload]);
+  }, [code, roomId, viewerId, reload, requestReload]);
 
   // Mostra uma vez o aviso deixado pela tela da partida. Só apaga quando mostra: no Strict
   // Mode o efeito roda duas vezes, e a primeira é desfeita antes do tempo.
@@ -181,11 +217,13 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
   /**
    * Roda a ação no servidor. Com `optimistic`, a mudança aparece na hora e some quando o
    * servidor responde: fica o estado devolvido por ele (com a mudança, ou sem ela e com a
-   * mensagem de erro, se ele recusou).
+   * mensagem de erro, se ele recusou). Os outros jogadores recebem a mudança pelo banco; o
+   * broadcast só vai com `notify` (quem foi removido deixa de receber o banco).
    */
   async function run(
     action: () => Promise<RoomActionResult>,
     optimistic?: PendingChange["apply"],
+    { notify = false }: { notify?: boolean } = {},
   ) {
     const id = nextPendingId.current++;
     if (optimistic) setPending((current) => [...current, { id, apply: optimistic }]);
@@ -194,7 +232,7 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
       actionResults.current += 1;
       apply(result.view);
       if (result.error) setError(result.error);
-      else notifyOthers();
+      else if (notify) notifyOthers();
     } catch {
       setError("Não foi possível atualizar a mesa agora. Tente de novo.");
     } finally {
@@ -213,10 +251,7 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
   }
 
   const viewer = view.room.players.find((player) => player.userId === viewerId);
-  const room = pending.reduce<WaitingRoomState>(
-    (current, change) => ({ ...current, players: [...change.apply(current)] }),
-    view.room,
-  );
+  const room = pending.reduce<WaitingRoomState>((current, change) => change.apply(current), view.room);
 
   return (
     <>
@@ -226,21 +261,45 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
         onMovePlayer={(userId, team) =>
           run(
             () => movePlayer(code, userId, team),
-            (current) => movePlayerToTeam(current.players, userId, team, current.rules.format),
+            onPlayers((current) =>
+              movePlayerToTeam(current.players, userId, team, current.rules.format),
+            ),
           )
         }
         onSwapPlayers={(userId, otherId) =>
           run(
             () => swapPlayers(code, userId, otherId),
-            (current) => swapPlayersInList(current.players, userId, otherId),
+            onPlayers((current) => swapPlayersInList(current.players, userId, otherId)),
           )
         }
-        onRemovePlayer={(userId) => run(() => removePlayer(code, userId))}
-        onToggleReady={() => run(() => setReady(code, !viewer?.isReady))}
-        onRulesChange={(rules) => run(() => updateRules(code, rules))}
+        onRemovePlayer={(userId) =>
+          run(
+            () => removePlayer(code, userId),
+            onPlayers((current) => removePlayerFromList(current.players, userId)),
+            { notify: true },
+          )
+        }
+        onToggleReady={() => {
+          const isReady = !viewer?.isReady;
+          void run(
+            () => setReady(code, isReady),
+            onPlayers((current) => setPlayerReady(current.players, viewerId, isReady)),
+          );
+        }}
+        onRulesChange={(rules) =>
+          run(
+            () => updateRules(code, rules),
+            (current) => ({ ...current, rules: normalizeHouseRules(rules) }),
+          )
+        }
         onStart={() => run(() => startMatch(code))}
         onAddBot={(team, level) => run(() => addBot(code, team, level))}
-        onSetBotLevel={(userId, level) => run(() => setBotLevel(code, userId, level))}
+        onSetBotLevel={(userId, level) =>
+          run(
+            () => setBotLevel(code, userId, level),
+            onPlayers((current) => setBotLevelOf(current.players, userId, level)),
+          )
+        }
         onLeave={async () => {
           const result = await leaveRoom(code);
           if (!result.ok) {

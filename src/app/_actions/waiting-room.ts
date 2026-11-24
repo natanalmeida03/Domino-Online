@@ -11,11 +11,11 @@ import {
   canMovePlayer,
   canRemovePlayer,
   canSwapPlayers,
-  clampTargetScore,
   freeSeats,
   getStartStatus,
   isRematchReady,
   movePlayerToTeam,
+  normalizeHouseRules,
   reseatPlayers,
   type HouseRules,
   type Team,
@@ -62,9 +62,13 @@ async function updatePlayerRow(
   return error;
 }
 
-async function currentView(admin: AdminClient, code: string): Promise<RoomView> {
+async function currentView(
+  admin: AdminClient,
+  code: string,
+  options?: { closeStale?: boolean },
+): Promise<RoomView> {
   if (!isValidRoomCode(code)) return { kind: "not-found" };
-  return loadRoomView(admin, code, await sessionUserId());
+  return loadRoomView(admin, code, await sessionUserId(), options);
 }
 
 /**
@@ -92,20 +96,30 @@ async function withWaitingRoom(
   }
 
   try {
-    return { view: await currentView(admin, code), error };
+    // A limpeza das mesas paradas já rodou na leitura de antes da ação.
+    return { view: await currentView(admin, code, { closeStale: false }), error };
   } catch (cause) {
     console.error("Falha ao recarregar a sala de espera:", cause);
     throw new Error(GENERIC_ERROR);
   }
 }
 
-/** Estado atual da sala para quem está vendo (usado na carga da página e no Realtime). */
-export async function getRoomView(code: string): Promise<RoomView> {
+/**
+ * Estado atual da sala para quem está vendo (usado na carga da página e no Realtime). As
+ * recargas pelo Realtime passam `closeStale: false`: o evento já é sinal de atividade na
+ * mesa, então não precisam rodar a limpeza das mesas paradas a cada mudança.
+ */
+export async function getRoomView(
+  code: string,
+  options?: { closeStale?: boolean },
+): Promise<RoomView> {
   if (!isValidRoomCode(code)) return { kind: "not-found" };
   // Lê a sessão (cookies) antes de criar o cliente administrativo: na carga da página isso
   // marca a renderização como dinâmica antes de o cliente usar o relógio.
   const viewerId = await sessionUserId();
-  return loadRoomView(createAdminClient(), code, viewerId);
+  return loadRoomView(createAdminClient(), code, viewerId, {
+    closeStale: options?.closeStale !== false,
+  });
 }
 
 /** "Estou pronto" / "Não estou pronto". */
@@ -274,11 +288,7 @@ export async function updateRules(code: string, rules: HouseRules): Promise<Room
       throw new RoomActionError("Só o anfitrião pode mudar as regras.");
     }
 
-    const next: HouseRules = {
-      format: "pairs",
-      targetScore: clampTargetScore(rules.targetScore),
-      turnTime: rules.turnTime === 60 ? 60 : rules.turnTime === null ? null : 30,
-    };
+    const next: HouseRules = normalizeHouseRules(rules);
 
     const formatChanged = next.format !== room.rules.format;
     if (formatChanged && !canChangeFormat(room.players, next.format)) {
@@ -375,7 +385,7 @@ export async function playAgain(code: string): Promise<RoomActionResult> {
       .is("left_at", null);
     if (error) throw error;
 
-    const view = await currentView(admin, code);
+    const view = await currentView(admin, code, { closeStale: false });
     if (view.kind !== "waiting" || view.room.rules.format !== "pairs") return;
     if (!isRematchReady(view.room)) return;
 

@@ -85,91 +85,89 @@ type LoadedRound = {
   history: Move[];
 };
 
-/** Carrega a rodada, todas as mãos e o placar com o cliente administrativo. */
+/**
+ * Carrega a rodada, todas as mãos e o placar com o cliente administrativo, em duas etapas
+ * de consultas em paralelo: a rodada (com a partida e a mesa embutidas), as mãos e o
+ * histórico só dependem do id da rodada; os bots e o sinal de vida de quem está na vez
+ * dependem da mesa e das mãos.
+ */
 async function loadRound(
   admin: AdminClient,
   roundId: string,
   userId: string,
   options: { history?: boolean } = {},
 ): Promise<LoadedRound | null> {
-  const { data: round, error: roundError } = await admin
-    .from("rounds")
-    .select("match_id, status, board, starting_seat, current_seat, move_count, turn_started_at, multiplier")
-    .eq("id", roundId)
-    .maybeSingle();
-  if (roundError) throw roundError;
+  const [roundResult, handsResult, movesResult] = await Promise.all([
+    admin
+      .from("rounds")
+      .select(
+        "match_id, status, board, starting_seat, current_seat, move_count, turn_started_at, multiplier, matches!inner(room_id, status, team0_score, team1_score, rooms!inner(target_score, turn_time))",
+      )
+      .eq("id", roundId)
+      .maybeSingle(),
+    admin.from("hands").select("seat, user_id, tiles").eq("round_id", roundId),
+    options.history
+      ? admin
+          .from("moves")
+          .select("seat, type, tile, side")
+          .eq("round_id", roundId)
+          .order("id", { ascending: true })
+      : null,
+  ]);
+  if (roundResult.error) throw roundResult.error;
+  if (handsResult.error) throw handsResult.error;
+  if (movesResult?.error) throw movesResult.error;
+  const round = roundResult.data;
   if (!round) return null;
-
-  const { data: match, error: matchError } = await admin
-    .from("matches")
-    .select("room_id, status, team0_score, team1_score")
-    .eq("id", round.match_id)
-    .maybeSingle();
-  if (matchError) throw matchError;
-  if (!match) return null;
-
-  const { data: room, error: roomError } = await admin
-    .from("rooms")
-    .select("target_score, turn_time")
-    .eq("id", match.room_id)
-    .maybeSingle();
-  if (roomError) throw roomError;
-  if (!room) return null;
-
-  const { data: handRows, error: handsError } = await admin
-    .from("hands")
-    .select("seat, user_id, tiles")
-    .eq("round_id", roundId);
-  if (handsError) throw handsError;
+  const match = round.matches;
+  const room = match.rooms;
 
   const hands: Tile[][] = [[], [], [], []];
   let viewerSeat: Seat | null = null;
   let currentSeatUserId: string | null = null;
-  for (const row of handRows ?? []) {
+  for (const row of handsResult.data ?? []) {
     hands[row.seat] = parseTiles(row.tiles);
     if (row.user_id === userId) viewerSeat = row.seat as Seat;
     if (row.seat === round.current_seat) currentSeatUserId = row.user_id;
   }
 
-  const { data: botRows, error: botsError } = await admin
-    .from("room_players")
-    .select("seat, bot_level")
-    .eq("room_id", match.room_id)
-    .is("left_at", null)
-    .not("bot_level", "is", null);
-  if (botsError) throw botsError;
+  const history: Move[] = [];
+  for (const row of movesResult?.data ?? []) {
+    const seat = row.seat as Seat;
+    history.push(
+      row.type === "play" && row.side
+        ? { type: "play", seat, tile: parseTile(row.tile), side: row.side }
+        : { type: "pass", seat },
+    );
+  }
+
+  const [botsResult, playerResult] = await Promise.all([
+    admin
+      .from("room_players")
+      .select("seat, bot_level")
+      .eq("room_id", match.room_id)
+      .is("left_at", null)
+      .not("bot_level", "is", null),
+    currentSeatUserId
+      ? admin
+          .from("room_players")
+          .select("last_seen_at")
+          .eq("room_id", match.room_id)
+          .eq("user_id", currentSeatUserId)
+          .maybeSingle()
+      : null,
+  ]);
+  if (botsResult.error) throw botsResult.error;
+  if (playerResult?.error) throw playerResult.error;
+
   const botLevels: (BotLevel | null)[] = [null, null, null, null];
-  for (const row of botRows ?? []) {
+  for (const row of botsResult.data ?? []) {
     if (isBotLevel(row.bot_level)) botLevels[row.seat] = row.bot_level;
   }
 
-  const history: Move[] = [];
-  if (options.history) {
-    const { data: moveRows, error: movesError } = await admin
-      .from("moves")
-      .select("seat, type, tile, side")
-      .eq("round_id", roundId)
-      .order("id", { ascending: true });
-    if (movesError) throw movesError;
-    for (const row of moveRows ?? []) {
-      const seat = row.seat as Seat;
-      history.push(
-        row.type === "play" && row.side
-          ? { type: "play", seat, tile: parseTile(row.tile), side: row.side }
-          : { type: "pass", seat },
-      );
-    }
-  }
-
   let currentSeatAway = false;
-  if (currentSeatUserId) {
-    const { data: player, error: playerError } = await admin
-      .from("room_players")
-      .select("last_seen_at")
-      .eq("room_id", match.room_id)
-      .eq("user_id", currentSeatUserId)
-      .maybeSingle();
-    if (playerError) throw playerError;
+  if (playerResult) {
+    const player = playerResult.data;
     // Quem saiu da mesa no meio da rodada também conta como ausente.
     currentSeatAway = !player || isAway(new Date(player.last_seen_at), new Date());
   }

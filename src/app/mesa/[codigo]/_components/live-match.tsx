@@ -29,6 +29,7 @@ import {
 import { browserStorage, rememberCancelNotice } from "@/lib/match/cancel-notice";
 import { applyOptimisticMove, roundToShow, type OptimisticMove } from "@/lib/match/optimistic-move";
 import { loadPlayerRound, type PlayerRound } from "@/lib/match/player-round";
+import { applyRoundRow, newerRound } from "@/lib/match/round-sync";
 import {
   QUICK_MESSAGE_EVENT,
   activeBubbles,
@@ -57,7 +58,12 @@ const NEXT_ROUND_FALLBACK_MS = 3000;
 /** Espera antes de pedir de novo o W.O. ou a jogada de quem está ausente no tempo livre. */
 const ABSENCE_RETRY_MS = 10_000;
 /** "Tempo de pensar" do bot antes de a tela pedir a jogada dele ao servidor. */
-const BOT_TURN_DELAY_MS = 1200;
+const BOT_TURN_DELAY_MS = 800;
+/**
+ * Janela para juntar os pedidos de recarga que chegam quase juntos (o evento da rodada, o
+ * da partida e a resposta da própria jogada) numa carga só.
+ */
+const RELOAD_DEBOUNCE_MS = 120;
 /**
  * Na saída livre, quanto o bot que bateu espera o parceiro (uma pessoa) sair antes de sair
  * ele mesmo. Se o parceiro também é bot, sai o bot que bateu, no tempo normal.
@@ -66,8 +72,8 @@ const BOT_OPENING_WAIT_MS = 8000;
 
 /**
  * Partida em andamento. Cada jogador lê, com o próprio login (RLS), o estado público da
- * rodada e só a própria mão, e recarrega quando a partida, a rodada ou as jogadas mudam no
- * banco. As jogadas vão para as Server Functions, que validam e gravam; enquanto isso, a
+ * rodada e só a própria mão, e recarrega quando a partida ou a rodada mudam no banco (a
+ * linha nova da rodada já aparece na hora, antes da recarga). As jogadas vão para as Server Functions, que validam e gravam; enquanto isso, a
  * própria jogada já aparece na tela (estado otimista) e some se o servidor recusar.
  *
  * Recarregar a página (na mesma sessão anônima) volta para o mesmo ponto: tudo é lido do
@@ -118,6 +124,8 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
   const [botRetry, setBotRetry] = useState(0);
   /** Depois do cancelamento pelo anfitrião: a mesa foi encerrada (não voltou para a espera). */
   const [roomClosed, setRoomClosed] = useState(false);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viewerSeat = (players.find((p) => p.userId === viewerId)?.seat ?? 0) as Seat;
 
   /** Recarrega; pedidos que chegam durante uma carga viram uma carga só depois. */
   const reload = useCallback(() => {
@@ -137,7 +145,8 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
             firstLoad.current = false;
             if (next && next.round.moveCount > 0) setDismissedSummary(next.previousRound?.id ?? null);
           }
-          setData(next);
+          // Uma carga que começou antes de um evento já aplicado não volta a mesa para trás.
+          setData((current) => newerRound(current, next));
           setFailed(false);
         } catch (cause) {
           console.error("Falha ao carregar a rodada:", cause);
@@ -147,6 +156,22 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
       loading.current = false;
     })();
   }, [roomId, viewerId]);
+
+  /** Recarga pedida por evento ou resposta: as que chegam juntas viram uma só. */
+  const requestReload = useCallback(() => {
+    if (reloadTimer.current) return;
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      reload();
+    }, RELOAD_DEBOUNCE_MS);
+  }, [reload]);
+
+  useEffect(
+    () => () => {
+      if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const supabase = createClient();
@@ -162,11 +187,18 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "matches", filter: `room_id=eq.${roomId}` },
-          reload,
+          requestReload,
         )
-        // O RLS só entrega as rodadas e jogadas das mesas do jogador.
-        .on("postgres_changes", { event: "*", schema: "public", table: "rounds" }, reload)
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "moves" }, reload)
+        // O RLS só entrega as rodadas das mesas do jogador. Cada jogada (com os passes
+        // automáticos) grava as linhas de `moves` e atualiza a rodada na mesma transação,
+        // então o evento da rodada basta: a mesa nova aparece na hora, e a recarga traz as
+        // jogadas recentes e a mão.
+        .on("postgres_changes", { event: "*", schema: "public", table: "rounds" }, (payload) => {
+          if (payload.eventType === "UPDATE") {
+            setData((current) => applyRoundRow(current, payload.new, viewerSeat) ?? current);
+          }
+          requestReload();
+        })
         .on("broadcast", { event: QUICK_MESSAGE_EVENT }, ({ payload }) => {
           const message = parseQuickMessage(payload, playerIds);
           if (!message || message.senderId === viewerId) return;
@@ -192,7 +224,7 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
       channelRef.current = null;
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [roomId, viewerId, players, playerIds, reload]);
+  }, [roomId, viewerId, viewerSeat, players, playerIds, reload, requestReload]);
 
   /** Manda uma mensagem rápida: o balão aparece na hora e os outros recebem pelo broadcast. */
   const sendMessage = (messageId: QuickMessageId) => {
@@ -243,13 +275,11 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
       startTransition(async () => {
         const result = await action();
         if (!result.ok && result.error !== "not_expired") setError(result.message);
-        reload();
+        requestReload();
       });
     },
-    [reload],
+    [requestReload],
   );
-
-  const viewerSeat = (players.find((p) => p.userId === viewerId)?.seat ?? 0) as Seat;
 
   /**
    * Jogada ou passe do próprio jogador: aparece na tela na hora e vai para o servidor. Se o
@@ -279,7 +309,7 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
       })
       .finally(() => {
         sendingMove.current = false;
-        reload();
+        requestReload();
       });
   };
 
@@ -304,9 +334,9 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     if (last?.key === key && Date.now() - last.at < retry) return;
     lastTimeoutClaim.current = { key, at: Date.now() };
     void claimTurnTimeout(round.id).then((result) => {
-      if (result.ok) reload();
+      if (result.ok) requestReload();
     });
-  }, [round, roundPlaying, secondsLeft, awayTurnOver, reload]);
+  }, [round, roundPlaying, secondsLeft, awayTurnOver, requestReload]);
 
   // Vez de um bot: depois de um instante, pede ao servidor a jogada dele. Usa só o estado do
   // servidor (não o otimista), com a versão da rodada: vários jogadores pedindo juntos
@@ -334,10 +364,10 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
           }
         })
         .catch(() => setBotRetry((count) => count + 1))
-        .finally(reload);
+        .finally(requestReload);
     }, botWaitsPartner ? BOT_OPENING_WAIT_MS : BOT_TURN_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [botTurn, botWaitsPartner, serverRoundId, serverMoveCount, botRetry, reload]);
+  }, [botTurn, botWaitsPartner, serverRoundId, serverMoveCount, botRetry, requestReload]);
 
   // Quem está com a mesa fechada há tempo demais: pede o W.O. (o servidor confere o sinal de vida).
   const absentId = match?.status === "playing" ? offlineFor(offlineSince, FORFEIT_AFTER_SECONDS, now)[0] : undefined;
@@ -345,18 +375,18 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
     if (!absentId || Date.now() - lastForfeitClaim.current < ABSENCE_RETRY_MS) return;
     lastForfeitClaim.current = Date.now();
     void claimForfeit(roomId, absentId).then((result) => {
-      if (result.ok) reload();
+      if (result.ok) requestReload();
     });
-  }, [absentId, roomId, reload, now]);
+  }, [absentId, roomId, requestReload, now]);
 
   // Se a rodada acabou e a próxima não apareceu (o servidor falhou ao começá-la), começa.
   useEffect(() => {
     if (!round || !match || round.status !== "finished" || match.status !== "playing") return;
     const timer = setTimeout(() => {
-      void startNextRound(match.id).then(reload);
+      void startNextRound(match.id).then(requestReload);
     }, NEXT_ROUND_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [round, match, reload]);
+  }, [round, match, requestReload]);
 
   // Partida cancelada pelo anfitrião: se a mesa voltou para a espera, todos vão para a sala
   // (os outros jogadores com o aviso); se foi encerrada, a tela avisa.
@@ -512,7 +542,7 @@ export function LiveMatch({ code, view }: { code: string; view: PlayingView }) {
                   const result = await cancelMatch(roomId, mode);
                   if (!result.ok) setError(result.message);
                   // A tela de partida cancelada leva à sala de espera ou avisa que a mesa fechou.
-                  reload();
+                  requestReload();
                 });
               }
             : undefined

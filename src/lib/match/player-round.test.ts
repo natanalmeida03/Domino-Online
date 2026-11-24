@@ -144,8 +144,7 @@ function fakeClient(results: Record<string, unknown>) {
 describe("loadPlayerRound", () => {
   it("carrega a rodada atual da mesa e só a mão do próprio jogador", async () => {
     const { client, filters } = fakeClient({
-      matches: matchRow,
-      rounds: [roundRow, finishedRow],
+      matches: { ...matchRow, rounds: [roundRow, finishedRow] },
       hands: { tiles: [[0, 1], [6, 6]] },
       moves: [
         { id: 12, seat: 1, type: "pass", tile: null, side: null },
@@ -165,7 +164,6 @@ describe("loadPlayerRound", () => {
     ]);
     expect(filters.moves).toEqual([["round_id", "rodada-1"]]);
     expect(filters.matches).toEqual([["room_id", "mesa-1"]]);
-    expect(filters.rounds).toEqual([["match_id", "partida-1"]]);
     expect(filters.hands).toEqual([
       ["round_id", "rodada-1"],
       ["user_id", "bia"],
@@ -178,7 +176,7 @@ describe("loadPlayerRound", () => {
   });
 
   it("devolve a rodada sem mão quando o RLS não mostra nenhuma", async () => {
-    const { client } = fakeClient({ matches: matchRow, rounds: [roundRow] });
+    const { client } = fakeClient({ matches: { ...matchRow, rounds: [roundRow] } });
     await expect(loadPlayerRound(client, "mesa-1", "bia")).resolves.toMatchObject({ hand: null });
   });
 });
