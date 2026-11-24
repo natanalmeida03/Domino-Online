@@ -69,7 +69,7 @@ export default function Home() {
       </div>
 
       <footer className="relative px-6 pb-10 text-center text-[14px] text-sage sm:pb-16">
-        Cada um na sua tela. Todo mundo na mesma mesa.
+        Feita com ❤️ por NATANGOATOSO
       </footer>
     </TableFrame>
   );
