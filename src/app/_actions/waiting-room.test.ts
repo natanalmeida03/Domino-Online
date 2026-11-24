@@ -11,6 +11,7 @@ import {
   setBotLevel,
   setReady,
   startMatch,
+  swapPlayers,
   updateRules,
 } from "./waiting-room";
 import type { RoomPlayer, WaitingRoomState } from "@/lib/room/waiting-room";
@@ -134,6 +135,39 @@ describe("ações da sala de espera", () => {
     updateResult = { error: { code: "23505" } };
     const result = await movePlayer("K7P4XM", "lu", 1);
     expect(result.error).toMatch(/ocupado/);
+  });
+
+  it("swapPlayers troca dois jogadores de lugar com swap_players, mesmo com a mesa cheia", async () => {
+    loadRoomView.mockResolvedValue(waiting("host", fullReady));
+    rpc.mockResolvedValue({ data: "ok", error: null });
+    const result = await swapPlayers("K7P4XM", "lu", "bia");
+
+    expect(result.error).toBeUndefined();
+    expect(rpc).toHaveBeenCalledWith("swap_players", {
+      p_room_id: "mesa-1",
+      p_user_id: "host",
+      p_first_key: "lu",
+      p_second_key: "bia",
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("swapPlayers só vale para o anfitrião e entre times diferentes", async () => {
+    loadRoomView.mockImplementation(async (_code: string, viewerId: string) =>
+      waiting(viewerId, fullReady),
+    );
+    sessionUserId.mockResolvedValue("lu");
+    expect((await swapPlayers("K7P4XM", "lu", "bia")).error).toMatch(/anfitrião/);
+
+    sessionUserId.mockResolvedValue("host");
+    expect((await swapPlayers("K7P4XM", "host", "lu")).error).toMatch(/times diferentes/);
+    expect(rpc).not.toHaveBeenCalledWith("swap_players", expect.anything());
+  });
+
+  it("swapPlayers avisa quando a mesa mudou antes da troca", async () => {
+    loadRoomView.mockResolvedValue(waiting("host", fullReady));
+    rpc.mockResolvedValue({ data: "not_member", error: null });
+    expect((await swapPlayers("K7P4XM", "lu", "bia")).error).toMatch(/mesa mudou/);
   });
 
   it("removePlayer usa leave_room e só vale para o anfitrião", async () => {

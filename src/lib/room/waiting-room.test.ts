@@ -11,8 +11,10 @@ import {
   hasFreeSeat,
   inviteUrl,
   isRematchReady,
+  canSwapPlayers,
   movePlayerToTeam,
   playersOfTeam,
+  swapPlayers,
   removePlayer,
   reseatPlayers,
   setPlayerReady,
@@ -55,6 +57,44 @@ describe("movePlayerToTeam", () => {
     expect(movePlayerToTeam(players, "marina", 0, "pairs")).toBe(players);
     expect(movePlayerToTeam(players, "rafa", 0, "pairs")).toBe(players);
     expect(movePlayerToTeam(players, "ninguem", 1, "pairs")).toBe(players);
+  });
+});
+
+describe("swapPlayers", () => {
+  const joao = player("joao", 1, 3);
+
+  it("troca dois jogadores de times diferentes de cadeira", () => {
+    const players = swapPlayers([host, rafa, marina, joao], "rafa", "joao");
+    expect(players.find((p) => p.userId === "rafa")).toMatchObject({ team: 1, seat: 3 });
+    expect(players.find((p) => p.userId === "joao")).toMatchObject({ team: 0, seat: 2 });
+    expect(players.find((p) => p.userId === "host")).toBe(host);
+    expect(players.find((p) => p.userId === "marina")).toBe(marina);
+  });
+
+  it("mantém o pronto e o resto de cada jogador", () => {
+    const ready = player("rafa", 0, 2, { isReady: true, botLevel: "hard" });
+    const players = swapPlayers([ready, marina], "marina", "rafa");
+    expect(players.find((p) => p.userId === "rafa")).toMatchObject({
+      isReady: true,
+      botLevel: "hard",
+      seat: 1,
+    });
+  });
+
+  it("devolve a mesma lista quando a troca não faz sentido", () => {
+    const players = [host, rafa, marina, joao];
+    expect(swapPlayers(players, "host", "rafa")).toBe(players);
+    expect(swapPlayers(players, "rafa", "rafa")).toBe(players);
+    expect(swapPlayers(players, "rafa", "ninguem")).toBe(players);
+  });
+
+  it("só o anfitrião troca jogadores entre si", () => {
+    const state = room([host, rafa, marina, joao]);
+    expect(canSwapPlayers(state, "host", "rafa", "joao")).toBe(true);
+    expect(canSwapPlayers(state, "host", "host", "marina")).toBe(true);
+    expect(canSwapPlayers(state, "rafa", "rafa", "joao")).toBe(false);
+    expect(canSwapPlayers(state, "host", "host", "rafa")).toBe(false);
+    expect(canSwapPlayers(state, "host", "rafa", "ninguem")).toBe(false);
   });
 });
 

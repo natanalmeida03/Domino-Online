@@ -10,6 +10,7 @@ import {
   canChangeFormat,
   canMovePlayer,
   canRemovePlayer,
+  canSwapPlayers,
   clampTargetScore,
   freeSeats,
   getStartStatus,
@@ -142,6 +143,45 @@ export async function movePlayer(
       throw new RoomActionError("Esse lugar acabou de ser ocupado. Tente de novo.");
     }
     if (error) throw error;
+  });
+}
+
+/**
+ * O anfitrião troca dois jogadores de times diferentes de lugar. As duas cadeiras trocam
+ * numa transação só, em `swap_players()`, então dá para trocar mesmo com a mesa cheia.
+ */
+export async function swapPlayers(
+  code: string,
+  userId: string,
+  otherId: string,
+): Promise<RoomActionResult> {
+  return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
+    if (viewerId !== room.hostId) {
+      throw new RoomActionError("Só o anfitrião pode trocar jogadores de lugar.");
+    }
+    if (!canSwapPlayers(room, viewerId, userId, otherId)) {
+      throw new RoomActionError("Esses jogadores não estão mais em times diferentes.");
+    }
+
+    const { data, error } = await admin.rpc("swap_players", {
+      p_room_id: roomId,
+      p_user_id: viewerId,
+      p_first_key: userId,
+      p_second_key: otherId,
+    });
+    if (error) throw error;
+    switch (data) {
+      case "ok":
+      case "not_waiting":
+        return;
+      case "not_host":
+        throw new RoomActionError("Só o anfitrião pode trocar jogadores de lugar.");
+      case "not_member":
+      case "same_team":
+        throw new RoomActionError("A mesa mudou antes da troca. Tente de novo.");
+      default:
+        throw new Error(`swap_players devolveu ${JSON.stringify(data)}`);
+    }
   });
 }
 

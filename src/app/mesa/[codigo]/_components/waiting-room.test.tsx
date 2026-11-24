@@ -153,6 +153,64 @@ describe("WaitingRoom", () => {
     expect(playersIn(2)).toEqual(["marina", "rafa"]);
   });
 
+  describe("troca com quem já está no time", () => {
+    function mockPointerOver(element: Element) {
+      Object.defineProperty(document, "elementsFromPoint", {
+        value: vi.fn(() => [element, element.closest("[data-team]")]),
+        configurable: true,
+      });
+    }
+
+    function dragOnto(handle: HTMLElement, target: Element) {
+      mockPointerOver(target);
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 300, clientY: 10 });
+    }
+
+    it("o anfitrião solta um jogador em cima de outro e os dois trocam de lugar", () => {
+      render(<WaitingRoomDemo code="7K4P2" />);
+      const marina = team(2).querySelector('[data-player="marina"]')!;
+
+      const handle = screen.getByRole("button", { name: "Mudar Rafa de time" });
+      dragOnto(handle, within(marina as HTMLElement).getByText("Marina"));
+      expect(marina).toHaveTextContent("Trocar");
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 300, clientY: 10 });
+
+      expect(playersIn(1)).toEqual(["voce", "marina"]);
+      expect(playersIn(2)).toEqual(["rafa"]);
+    });
+
+    it("com o outro time cheio, troca pelo menu do jogador", () => {
+      const onSwapPlayers = vi.fn();
+      const onMovePlayer = vi.fn();
+      renderRoom({ room: fullRoom(false), onSwapPlayers, onMovePlayer });
+
+      fireEvent.click(screen.getByRole("button", { name: "Ações para Rafa" }));
+      expect(screen.queryByRole("menuitem", { name: /mover para/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("menuitem", { name: "Trocar de lugar com João" }));
+
+      expect(onSwapPlayers).toHaveBeenCalledWith("rafa", "joao");
+      expect(onMovePlayer).not.toHaveBeenCalled();
+    });
+
+    it("quem não é anfitrião não troca com outro jogador", () => {
+      const onSwapPlayers = vi.fn();
+      const onMovePlayer = vi.fn();
+      const room = { ...fullRoom(false), hostId: "rafa" };
+      renderRoom({ room, onSwapPlayers, onMovePlayer });
+
+      // Sem vaga no outro time e sem poder trocar, o menu do próprio jogador nem aparece.
+      expect(screen.queryByRole("button", { name: "Ações para Você" })).not.toBeInTheDocument();
+
+      const handle = screen.getByRole("button", { name: "Mudar Você de time" });
+      dragOnto(handle, team(2).querySelector('[data-player="marina"]')!);
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 300, clientY: 10 });
+
+      expect(onSwapPlayers).not.toHaveBeenCalled();
+      expect(onMovePlayer).not.toHaveBeenCalled();
+    });
+  });
+
   it("o anfitrião não tem \"Estou pronto\": iniciar já é o pronto dele", () => {
     renderRoom();
     expect(screen.queryByRole("button", { name: /estou pronto/i })).not.toBeInTheDocument();

@@ -6,6 +6,7 @@ import {
   canAddBot,
   canMovePlayer,
   canRemovePlayer,
+  canSwapPlayers,
   describePlayerChanges,
   getStartStatus,
   hasFreeSeat,
@@ -35,6 +36,8 @@ export type WaitingRoomProps = {
   /** Jogador que está vendo a tela. */
   viewerId: string;
   onMovePlayer: (userId: string, team: Team) => void;
+  /** O anfitrião troca dois jogadores de times diferentes de lugar. */
+  onSwapPlayers?: (userId: string, otherId: string) => void;
   onRemovePlayer: (userId: string) => void;
   onToggleReady: () => void;
   onRulesChange: (rules: Rules) => void;
@@ -53,7 +56,14 @@ type DragState = {
   dx: number;
   dy: number;
   overTeam: Team | null;
+  /** Cartão de outro jogador sob o ponteiro. */
+  overPlayerId: string | null;
 };
+
+/** O que acontece ao soltar um jogador: troca com outro ou vai para a vaga livre. */
+type Drop = { kind: "swap"; otherId: string } | { kind: "move"; team: Team };
+
+type DropPoint = { team: Team | null; playerId: string | null };
 
 const MOVE_HINT_ID = "move-player-hint";
 
@@ -66,6 +76,7 @@ export function WaitingRoom({
   room,
   viewerId,
   onMovePlayer,
+  onSwapPlayers,
   onRemovePlayer,
   onToggleReady,
   onRulesChange,
@@ -104,20 +115,41 @@ export function WaitingRoom({
     return player.team !== team && hasFreeSeat(players, team, rules.format);
   }
 
+  function canSwap(player: RoomPlayer, other: RoomPlayer) {
+    return !!onSwapPlayers && canSwapPlayers(room, viewerId, player.userId, other.userId);
+  }
+
   function moveTo(player: RoomPlayer, team: Team) {
     if (canDrop(player, team)) onMovePlayer(player.userId, team);
   }
 
-  /** Time sob o ponteiro, ignorando o próprio cartão arrastado. */
-  function teamAt(x: number, y: number, userId: string): Team | null {
+  function swapWith(player: RoomPlayer, other: RoomPlayer) {
+    if (canSwap(player, other)) onSwapPlayers?.(player.userId, other.userId);
+  }
+
+  /**
+   * Resultado de soltar o jogador no ponto: em cima de outro jogador, troca os dois (só o
+   * anfitrião); senão, vai para a vaga livre do time.
+   */
+  function dropFor(player: RoomPlayer, point: DropPoint): Drop | null {
+    const other = point.playerId ? players.find((p) => p.userId === point.playerId) : undefined;
+    if (other && canSwap(player, other)) return { kind: "swap", otherId: other.userId };
+    if (point.team !== null && canDrop(player, point.team)) return { kind: "move", team: point.team };
+    return null;
+  }
+
+  /** Cartão e time sob o ponteiro, ignorando o próprio cartão arrastado. */
+  function dropPointAt(x: number, y: number, userId: string): DropPoint {
     const card = cards.current.get(userId);
     const elements = document.elementsFromPoint?.(x, y) ?? [];
+    let playerId: string | null = null;
     for (const element of elements) {
       if (card?.contains(element)) continue;
+      playerId ??= element.closest<HTMLElement>("[data-player]")?.dataset.player ?? null;
       const slot = element.closest<HTMLElement>("[data-team]");
-      if (slot) return Number(slot.dataset.team) as Team;
+      if (slot) return { team: Number(slot.dataset.team) as Team, playerId };
     }
-    return null;
+    return { team: null, playerId };
   }
 
   function handleDragStart(player: RoomPlayer, event: PointerEvent<HTMLButtonElement>) {
@@ -130,16 +162,19 @@ export function WaitingRoom({
       dx: 0,
       dy: 0,
       overTeam: player.team,
+      overPlayerId: null,
     });
   }
 
   function handleDragMove(event: PointerEvent<HTMLButtonElement>) {
     if (!drag) return;
+    const point = dropPointAt(event.clientX, event.clientY, drag.userId);
     setDrag({
       ...drag,
       dx: event.clientX - drag.startX,
       dy: event.clientY - drag.startY,
-      overTeam: teamAt(event.clientX, event.clientY, drag.userId),
+      overTeam: point.team,
+      overPlayerId: point.playerId,
     });
   }
 
@@ -147,8 +182,9 @@ export function WaitingRoom({
     if (!drag) return;
     setDrag(null);
     if (event.type !== "pointerup") return;
-    const team = teamAt(event.clientX, event.clientY, player.userId);
-    if (team !== null) moveTo(player, team);
+    const drop = dropFor(player, dropPointAt(event.clientX, event.clientY, player.userId));
+    if (drop?.kind === "swap") onSwapPlayers?.(player.userId, drop.otherId);
+    else if (drop?.kind === "move") onMovePlayer(player.userId, drop.team);
   }
 
   function actionsFor(player: RoomPlayer): PlayerAction[] {
@@ -158,6 +194,13 @@ export function WaitingRoom({
       actions.push({
         label: `Mover para o ${teamLabel(other, rules.format).toLowerCase()}`,
         onSelect: () => moveTo(player, other),
+      });
+    }
+    for (const target of playersOfTeam(players, other)) {
+      if (!canSwap(player, target)) continue;
+      actions.push({
+        label: `Trocar de lugar com ${nameOf(target)}`,
+        onSelect: () => swapWith(player, target),
       });
     }
     const botLevel = player.botLevel;
@@ -182,6 +225,10 @@ export function WaitingRoom({
   }
 
   const draggedPlayer = drag ? players.find((player) => player.userId === drag.userId) : undefined;
+  const drop =
+    draggedPlayer && drag
+      ? dropFor(draggedPlayer, { team: drag.overTeam, playerId: drag.overPlayerId })
+      : null;
 
   return (
     <div className="relative mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-5 pt-5 pb-40 sm:px-10 sm:pt-8 lg:pb-10">
@@ -213,9 +260,7 @@ export function WaitingRoom({
                     label={teamLabel(team, rules.format)}
                     capacity={teamCapacity(rules.format)}
                     occupied={teamPlayers.length}
-                    isDropTarget={
-                      !!draggedPlayer && drag?.overTeam === team && canDrop(draggedPlayer, team)
-                    }
+                    isDropTarget={drop?.kind === "move" && drop.team === team}
                     onInvite={invite.share}
                     onAddBot={
                       onAddBot && canAddBot(room, viewerId, team)
@@ -240,6 +285,7 @@ export function WaitingRoom({
                           onDragMove={handleDragMove}
                           onDragEnd={(event) => handleDragEnd(player, event)}
                           isDragging={isDragging}
+                          isSwapTarget={drop?.kind === "swap" && drop.otherId === player.userId}
                           style={
                             isDragging && drag
                               ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` }
@@ -259,6 +305,7 @@ export function WaitingRoom({
 
             <p id={MOVE_HINT_ID} className="mt-4 text-[13px] text-sage">
               Arraste pelo puxador para mudar o time de um jogador.
+              {isHost && onSwapPlayers ? " Solte em cima de outro jogador para trocar os dois." : null}
               <span className="sr-only">
                 {" "}
                 No teclado, use as setas ou Enter no puxador, ou o menu de ações do jogador.

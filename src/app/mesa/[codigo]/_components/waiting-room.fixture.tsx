@@ -10,6 +10,7 @@ import {
   removePlayer,
   reseatPlayers,
   setPlayerReady,
+  swapPlayers,
   type WaitingRoomState,
 } from "@/lib/room/waiting-room";
 import { WaitingRoom } from "./waiting-room";
@@ -48,6 +49,12 @@ export function WaitingRoomDemo({ code }: { code: string }) {
         setRoom((current) => ({
           ...current,
           players: [...movePlayerToTeam(current.players, userId, team, current.rules.format)],
+        }))
+      }
+      onSwapPlayers={(userId, otherId) =>
+        setRoom((current) => ({
+          ...current,
+          players: [...swapPlayers(current.players, userId, otherId)],
         }))
       }
       onRemovePlayer={(userId) =>

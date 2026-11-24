@@ -13,6 +13,7 @@ import {
   setBotLevel,
   setReady,
   startMatch,
+  swapPlayers,
   updateRules,
   type RoomActionResult,
 } from "@/app/_actions/waiting-room";
@@ -24,6 +25,12 @@ import {
   hasCancelNotice,
 } from "@/lib/match/cancel-notice";
 import { withPresence } from "@/lib/room/room-snapshot";
+import {
+  movePlayerToTeam,
+  swapPlayers as swapPlayersInList,
+  type RoomPlayer,
+  type WaitingRoomState,
+} from "@/lib/room/waiting-room";
 import { createClient } from "@/lib/supabase/client";
 import { WaitingRoom } from "./waiting-room";
 
@@ -32,6 +39,12 @@ type WaitingView = Extract<RoomView, { kind: "waiting" }>;
 /** Evento de broadcast que pede para todos na mesa recarregarem o estado. */
 const SYNC_EVENT = "sync";
 const ERROR_TIMEOUT_MS = 6000;
+
+/** Mudança mostrada na hora, enquanto o servidor confirma a ação. */
+type PendingChange = {
+  id: number;
+  apply: (room: WaitingRoomState) => readonly RoomPlayer[];
+};
 
 /**
  * Sala de espera ligada ao Supabase. Recarrega o estado quando:
@@ -51,6 +64,11 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
   const channel = useRef<RealtimeChannel | null>(null);
   const loading = useRef(false);
   const reloadAgain = useRef(false);
+  /** Mudanças otimistas ainda sem resposta do servidor, aplicadas por cima de `view`. */
+  const [pending, setPending] = useState<readonly PendingChange[]>([]);
+  const nextPendingId = useRef(0);
+  /** Conta as respostas de ações aplicadas: uma recarga que cruza com uma delas é refeita. */
+  const actionResults = useRef(0);
 
   const { roomId, viewerId } = initialView;
 
@@ -74,8 +92,12 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
     void (async () => {
       do {
         reloadAgain.current = false;
+        const resultsBefore = actionResults.current;
         try {
-          apply(await getRoomView(code));
+          const next = await getRoomView(code);
+          // Uma ação respondeu no meio: esta leitura pode ser de antes dela. Lê de novo.
+          if (actionResults.current !== resultsBefore) reloadAgain.current = true;
+          else apply(next);
         } catch (cause) {
           console.error("Falha ao atualizar a sala:", cause);
         }
@@ -156,14 +178,27 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
     void channel.current?.send({ type: "broadcast", event: SYNC_EVENT, payload: {} });
   }
 
-  async function run(action: () => Promise<RoomActionResult>) {
+  /**
+   * Roda a ação no servidor. Com `optimistic`, a mudança aparece na hora e some quando o
+   * servidor responde: fica o estado devolvido por ele (com a mudança, ou sem ela e com a
+   * mensagem de erro, se ele recusou).
+   */
+  async function run(
+    action: () => Promise<RoomActionResult>,
+    optimistic?: PendingChange["apply"],
+  ) {
+    const id = nextPendingId.current++;
+    if (optimistic) setPending((current) => [...current, { id, apply: optimistic }]);
     try {
       const result = await action();
+      actionResults.current += 1;
       apply(result.view);
       if (result.error) setError(result.error);
       else notifyOthers();
     } catch {
       setError("Não foi possível atualizar a mesa agora. Tente de novo.");
+    } finally {
+      if (optimistic) setPending((current) => current.filter((change) => change.id !== id));
     }
   }
 
@@ -178,13 +213,28 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
   }
 
   const viewer = view.room.players.find((player) => player.userId === viewerId);
+  const room = pending.reduce<WaitingRoomState>(
+    (current, change) => ({ ...current, players: [...change.apply(current)] }),
+    view.room,
+  );
 
   return (
     <>
       <WaitingRoom
-        room={withPresence(view.room, online, viewerId)}
+        room={withPresence(room, online, viewerId)}
         viewerId={viewerId}
-        onMovePlayer={(userId, team) => run(() => movePlayer(code, userId, team))}
+        onMovePlayer={(userId, team) =>
+          run(
+            () => movePlayer(code, userId, team),
+            (current) => movePlayerToTeam(current.players, userId, team, current.rules.format),
+          )
+        }
+        onSwapPlayers={(userId, otherId) =>
+          run(
+            () => swapPlayers(code, userId, otherId),
+            (current) => swapPlayersInList(current.players, userId, otherId),
+          )
+        }
         onRemovePlayer={(userId) => run(() => removePlayer(code, userId))}
         onToggleReady={() => run(() => setReady(code, !viewer?.isReady))}
         onRulesChange={(rules) => run(() => updateRules(code, rules))}

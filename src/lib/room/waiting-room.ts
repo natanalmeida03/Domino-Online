@@ -122,6 +122,40 @@ export function movePlayerToTeam(
   return players.map((p) => (p.userId === userId ? { ...p, team, seat } : p));
 }
 
+/**
+ * Só o anfitrião troca dois jogadores de lugar, e só entre times diferentes: a troca
+ * mexe em outra pessoa sem pedir, então quem não é anfitrião só muda a si mesmo para
+ * uma vaga livre (`canMovePlayer`).
+ */
+export function canSwapPlayers(
+  room: WaitingRoomState,
+  actorId: string,
+  userId: string,
+  otherId: string,
+): boolean {
+  return actorId === room.hostId && swapPlayers(room.players, userId, otherId) !== room.players;
+}
+
+/**
+ * Troca dois jogadores de times diferentes de cadeira (e, com ela, de time). Devolve a
+ * mesma lista quando um deles não existe, são o mesmo jogador ou já estão no mesmo time.
+ */
+export function swapPlayers(
+  players: readonly RoomPlayer[],
+  userId: string,
+  otherId: string,
+): readonly RoomPlayer[] {
+  const first = players.find((p) => p.userId === userId);
+  const second = players.find((p) => p.userId === otherId);
+  if (!first || !second || first === second || first.team === second.team) return players;
+
+  return players.map((p) => {
+    if (p === first) return { ...p, team: second.team, seat: second.seat };
+    if (p === second) return { ...p, team: first.team, seat: first.seat };
+    return p;
+  });
+}
+
 export function removePlayer(players: readonly RoomPlayer[], userId: string): RoomPlayer[] {
   return players.filter((player) => player.userId !== userId);
 }
