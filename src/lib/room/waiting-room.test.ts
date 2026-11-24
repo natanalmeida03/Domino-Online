@@ -106,7 +106,7 @@ describe("getStartStatus", () => {
     expect(getStartStatus(room([host, rafa, marina]), "host")).toMatchObject({
       canStart: false,
       headline: "Falta só mais uma cadeira.",
-      hint: "Compartilhe o convite para completar a mesa.",
+      hint: "Compartilhe o convite ou adicione bots para completar a mesa.",
       reason: "Aguardando mais 1 jogador",
     });
     expect(getStartStatus(room([host, rafa]), "host")).toMatchObject({

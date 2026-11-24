@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { BOT_NAMES } from "@/lib/game/bot";
 import {
   DEFAULT_RULES,
+  freeSeats,
   movePlayerToTeam,
   removePlayer,
   reseatPlayers,
@@ -68,6 +70,31 @@ export function WaitingRoomDemo({ code }: { code: string }) {
             rules.format === current.rules.format
               ? current.players
               : reseatPlayers(current.players, rules.format),
+        }))
+      }
+      onAddBot={(team, level) =>
+        setRoom((current) => {
+          const [seat] = freeSeats(current.players, team, current.rules.format);
+          if (seat === undefined) return current;
+          const bots = current.players.filter((player) => player.botLevel).length;
+          const bot = {
+            userId: `bot:demo-${seat}`,
+            name: BOT_NAMES[bots % BOT_NAMES.length],
+            team,
+            seat,
+            isReady: true,
+            isConnected: true,
+            botLevel: level,
+          };
+          return { ...current, players: [...current.players, bot] };
+        })
+      }
+      onSetBotLevel={(userId, level) =>
+        setRoom((current) => ({
+          ...current,
+          players: current.players.map((player) =>
+            player.userId === userId ? { ...player, botLevel: level } : player,
+          ),
         }))
       }
       onStart={() => {

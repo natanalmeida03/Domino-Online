@@ -5,10 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import type { RoomView } from "@/app/_actions/room-view";
 import {
+  addBot,
   getRoomView,
   leaveRoom,
   movePlayer,
   removePlayer,
+  setBotLevel,
   setReady,
   startMatch,
   updateRules,
@@ -161,6 +163,8 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
         onToggleReady={() => run(() => setReady(code, !viewer?.isReady))}
         onRulesChange={(rules) => run(() => updateRules(code, rules))}
         onStart={() => run(() => startMatch(code))}
+        onAddBot={(team, level) => run(() => addBot(code, team, level))}
+        onSetBotLevel={(userId, level) => run(() => setBotLevel(code, userId, level))}
         onLeave={async () => {
           const result = await leaveRoom(code);
           if (!result.ok) {
