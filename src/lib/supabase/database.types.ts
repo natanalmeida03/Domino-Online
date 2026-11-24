@@ -366,15 +366,6 @@ export type Database = {
           status: string
         }[]
       }
-      swap_players: {
-        Args: {
-          p_first_key: string
-          p_room_id: string
-          p_second_key: string
-          p_user_id: string
-        }
-        Returns: string
-      }
       record_moves: {
         Args: {
           p_board: Json
@@ -398,6 +389,15 @@ export type Database = {
           round_id: string
           status: string
         }[]
+      }
+      swap_players: {
+        Args: {
+          p_first_key: string
+          p_room_id: string
+          p_second_key: string
+          p_user_id: string
+        }
+        Returns: string
       }
       touch_player: {
         Args: { p_room_id: string; p_user_id: string }
