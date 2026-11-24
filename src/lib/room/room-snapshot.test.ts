@@ -91,13 +91,13 @@ describe("bots na sala", () => {
       room,
       [
         { user_id: "lu", seat: 0, is_ready: false },
-        { id: BOT_ID, user_id: null, seat: 1, is_ready: false, bot_level: "hard", bot_name: "Bot Zé" },
+        { id: BOT_ID, user_id: null, seat: 1, is_ready: false, bot_level: "hard", bot_name: "Pikachu" },
       ],
       names,
     );
     expect(state.players[1]).toEqual({
       userId: `bot:${BOT_ID}`,
-      name: "Bot Zé",
+      name: "Pikachu",
       team: 1,
       seat: 1,
       isReady: true,
@@ -109,7 +109,7 @@ describe("bots na sala", () => {
   it("bot aparece sempre conectado", () => {
     const state = toWaitingRoomState(
       room,
-      [{ id: BOT_ID, user_id: null, seat: 1, is_ready: true, bot_level: "easy", bot_name: "Bot Lia" }],
+      [{ id: BOT_ID, user_id: null, seat: 1, is_ready: true, bot_level: "easy", bot_name: "Eevee" }],
       names,
     );
     expect(withPresence(state, new Set(), "lu").players[0].isConnected).toBe(true);
