@@ -21,7 +21,7 @@ describe("pipPositions", () => {
 });
 
 function pipsOf(element: Element) {
-  return element.querySelectorAll("circle");
+  return element.querySelectorAll("[data-pip]");
 }
 
 describe("DominoTile", () => {
@@ -56,6 +56,25 @@ describe("DominoTile", () => {
     const tile = screen.getByRole("img", { name: "Carroça de branco" });
     expect(tile.querySelector("rect")?.getAttribute("fill")).toMatch(/^url\(#/);
     expect(tile.querySelectorAll("path[stroke-opacity]")).toHaveLength(5);
+  });
+
+  it.each(TILE_STYLES)("a pedra $label tem volume: brilho, chanfro e pino no meio", ({ value }) => {
+    render(<DominoTile tile={[3, 4]} size={20} variant={value} label="Peça 3 e 4" />);
+    const tile = screen.getByRole("img", { name: "Peça 3 e 4" });
+    expect(tile.querySelector("[data-part='shine']")).not.toBeNull();
+    expect(tile.querySelector("[data-part='bevel']")).not.toBeNull();
+    expect(tile.querySelector("[data-part='pin']")).not.toBeNull();
+  });
+
+  it("cada peça usa ids próprios nos gradientes", () => {
+    render(
+      <>
+        <DominoTile tile={[1, 1]} size={20} variant="wood" label="A" />
+        <DominoTile tile={[2, 2]} size={20} variant="wood" label="B" />
+      </>,
+    );
+    const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("sem estilo, usa a clássica", () => {
