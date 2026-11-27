@@ -41,12 +41,42 @@ function useWidth() {
   return [ref, width] as const;
 }
 
+/** Fração da altura da janela que a fileira pode ocupar (o resto é cabeçalho, jogadores e mão). */
+const HEIGHT_SHARE = 0.5;
+
+/** Altura máxima da fileira, que acompanha a janela; sem janela (testes), não limita. */
+function useMaxHeight() {
+  const [maxHeight, setMaxHeight] = useState(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    const update = () => setMaxHeight(Math.floor(window.innerHeight * HEIGHT_SHARE));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return maxHeight;
+}
+
+/** Menor unidade (lado menor da peça) usada na mesa. */
+const MIN_UNIT = 14;
+
 /**
- * Tamanho da unidade (lado menor da peça) para a largura da mesa. No celular continua pequena
- * para caber a fileira; em telas largas cresce até perto do tamanho das peças da mão.
+ * Tamanho máximo da unidade (lado menor da peça) para a largura da mesa. No celular continua
+ * pequena para caber a fileira; em telas largas cresce até ficar maior que as peças da mão.
  */
 export function unitFor(width: number): number {
-  return Math.max(14, Math.min(40, Math.floor(width / 17)));
+  return Math.max(MIN_UNIT, Math.min(64, Math.floor(width / 17)));
+}
+
+/**
+ * Maior unidade em que a fileira cabe na largura e em `maxHeight` de altura: com a mesa cheia,
+ * a fileira dobra mais vezes e as peças diminuem para não empurrar a mão para fora da tela.
+ */
+export function fitUnit(board: Pick<Board, "tiles" | "anchor">, width: number, maxHeight: number) {
+  for (let unit = unitFor(width); unit > MIN_UNIT; unit -= 1) {
+    const units = Math.floor(width / unit) - 1;
+    if (layoutBoard(board.tiles, units, board.anchor).height * unit <= maxHeight) return unit;
+  }
+  return MIN_UNIT;
 }
 
 /** Contorno tracejado do encaixe, mais forte com a peça arrastada em cima dele. */
@@ -71,7 +101,8 @@ export function BoardView({
   tileStyle = "classic",
 }: BoardViewProps) {
   const [ref, width] = useWidth();
-  const unit = unitFor(width);
+  const maxHeight = useMaxHeight();
+  const unit = fitUnit(board, width, maxHeight);
   // Uma unidade de folga: a bucha atravessada na coluna da dobra passa meia unidade da borda.
   const units = Math.floor(width / unit) - 1;
   const layout = layoutBoard(board.tiles, units, board.anchor);
