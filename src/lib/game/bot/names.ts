@@ -44,3 +44,16 @@ export function pickBotName(used: readonly string[], rng: Rng): string {
   const pool = free.length > 0 ? free : BOT_NAMES;
   return pool[Math.floor(rng() * pool.length)];
 }
+
+/**
+ * Nome pedido pelo cliente (que já mostra o bot na tela com ele), se é um nome de bot e
+ * ainda não está na mesa; senão, sorteia outro.
+ */
+export function chooseBotName(
+  requested: string | undefined,
+  used: readonly string[],
+  rng: Rng,
+): string {
+  if (requested && BOT_NAMES.includes(requested) && !used.includes(requested)) return requested;
+  return pickBotName(used, rng);
+}

@@ -21,7 +21,7 @@ import {
   type Team,
 } from "@/lib/room/waiting-room";
 import { createCryptoRng, dealRound } from "@/lib/game";
-import { isBotLevel, pickBotName, type BotLevel } from "@/lib/game/bot";
+import { chooseBotName, isBotLevel, type BotLevel } from "@/lib/game/bot";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 
@@ -220,8 +220,16 @@ export async function removePlayer(code: string, userId: string): Promise<RoomAc
   });
 }
 
-/** O anfitrião coloca um bot na primeira cadeira livre do time. */
-export async function addBot(code: string, team: Team, level: BotLevel): Promise<RoomActionResult> {
+/**
+ * O anfitrião coloca um bot na primeira cadeira livre do time. `name` é o nome que a tela
+ * já mostra (vale se for um nome de bot livre na mesa; senão o servidor sorteia).
+ */
+export async function addBot(
+  code: string,
+  team: Team,
+  level: BotLevel,
+  name?: string,
+): Promise<RoomActionResult> {
   return withWaitingRoom(code, async (admin, { roomId, viewerId, room }) => {
     if (viewerId !== room.hostId) {
       throw new RoomActionError("Só o anfitrião pode adicionar bots.");
@@ -239,7 +247,7 @@ export async function addBot(code: string, team: Team, level: BotLevel): Promise
       p_user_id: viewerId,
       p_seat: seat,
       p_level: level,
-      p_name: pickBotName(used, createCryptoRng()),
+      p_name: chooseBotName(name, used, createCryptoRng()),
     });
     if (error?.code === UNIQUE_VIOLATION) {
       throw new RoomActionError("Esse lugar acabou de ser ocupado. Tente de novo.");

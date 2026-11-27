@@ -41,9 +41,12 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-/** Tamanho da unidade (lado menor da peça) para a largura da mesa. */
+/**
+ * Tamanho da unidade (lado menor da peça) para a largura da mesa. No celular continua pequena
+ * para caber a fileira; em telas largas cresce até perto do tamanho das peças da mão.
+ */
 export function unitFor(width: number): number {
-  return Math.max(14, Math.min(26, Math.floor(width / 17)));
+  return Math.max(14, Math.min(40, Math.floor(width / 17)));
 }
 
 /** Contorno tracejado do encaixe, mais forte com a peça arrastada em cima dele. */
