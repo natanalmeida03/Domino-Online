@@ -60,6 +60,46 @@ describe("HomeForm", () => {
     );
   });
 
+  it("preenche o nome salvo no navegador", () => {
+    window.localStorage.setItem(PLAYER_NAME_STORAGE_KEY, "Natan");
+    render(<HomeForm />);
+    expect(screen.getByLabelText("Seu nome")).toHaveValue("Natan");
+  });
+
+  it("deixa o nome vazio sem acesso ao storage", () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("bloqueado");
+    });
+    try {
+      render(<HomeForm />);
+      expect(screen.getByLabelText("Seu nome")).toHaveValue("");
+    } finally {
+      getItem.mockRestore();
+    }
+  });
+
+  it("usa o nome salvo e guarda o nome novo quando o jogador troca", async () => {
+    window.localStorage.setItem(PLAYER_NAME_STORAGE_KEY, "Natan");
+    render(<HomeForm />);
+    click("Criar mesa");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/mesa/NOVA23"));
+    expect(startGuestSession).toHaveBeenCalledWith("Natan");
+
+    typeName("Maria");
+    click("Criar mesa");
+    await waitFor(() => expect(startGuestSession).toHaveBeenLastCalledWith("Maria"));
+    await waitFor(() =>
+      expect(window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY)).toBe("Maria"),
+    );
+  });
+
+  it("permite apagar o nome salvo", () => {
+    window.localStorage.setItem(PLAYER_NAME_STORAGE_KEY, "Natan");
+    render(<HomeForm />);
+    typeName("");
+    expect(screen.getByLabelText("Seu nome")).toHaveValue("");
+  });
+
   it("não cria a mesa sem nome e mostra o erro", () => {
     render(<HomeForm />);
     click("Criar mesa");
