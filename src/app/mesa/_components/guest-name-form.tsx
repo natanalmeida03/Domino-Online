@@ -4,6 +4,7 @@ import { useId, useState, useTransition, type FormEvent } from "react";
 import { startGuestSession } from "@/app/_actions/guest-session";
 import { PLAYER_NAME_MAX_LENGTH, validatePlayerName } from "@/lib/player-name";
 import { savePlayerName } from "@/lib/player-name-storage";
+import { useSavedPlayerName } from "@/lib/use-saved-player-name";
 
 type GuestNameFormProps = {
   /** Texto do botão de envio. */
@@ -16,7 +17,10 @@ type GuestNameFormProps = {
 export function GuestNameForm({ submitLabel, onReady }: GuestNameFormProps) {
   const inputId = useId();
   const errorId = useId();
-  const [name, setName] = useState("");
+  const savedName = useSavedPlayerName();
+  // `null` enquanto o jogador não mexe no campo: até lá, vale o nome salvo no navegador.
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? savedName;
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 

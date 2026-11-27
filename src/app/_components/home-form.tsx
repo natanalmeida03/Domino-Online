@@ -7,6 +7,7 @@ import { startGuestSession } from "@/app/_actions/guest-session";
 import { joinRoom } from "@/app/_actions/join-room";
 import { PLAYER_NAME_MAX_LENGTH, validatePlayerName } from "@/lib/player-name";
 import { savePlayerName } from "@/lib/player-name-storage";
+import { useSavedPlayerName } from "@/lib/use-saved-player-name";
 import { isValidRoomCode, parseRoomCodeInput, ROOM_CODE_LENGTH } from "@/lib/room/room-code";
 
 const EMPTY_CODE = "Digite o código da mesa para entrar.";
@@ -30,7 +31,10 @@ export function HomeForm() {
   const nameErrorId = useId();
   const codeId = useId();
   const codeErrorId = useId();
-  const [name, setName] = useState("");
+  const savedName = useSavedPlayerName();
+  // `null` enquanto o jogador não mexe no campo: até lá, vale o nome salvo no navegador.
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? savedName;
   const [code, setCode] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
