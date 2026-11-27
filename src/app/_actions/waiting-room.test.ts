@@ -354,6 +354,13 @@ describe("ações da sala de espera", () => {
       expect(BOT_NAMES).toContain(args.p_name);
     });
 
+    it("addBot grava o nome que a tela já mostra", async () => {
+      rpc.mockResolvedValue({ data: "ok", error: null });
+      await addBot("K7P4XM", 1, "easy", "Eevee");
+      const [, args] = rpc.mock.calls.find(([fn]) => fn === "add_bot")!;
+      expect(args.p_name).toBe("Eevee");
+    });
+
     it("addBot só vale para o anfitrião e com cadeira livre", async () => {
       sessionUserId.mockResolvedValue("lu");
       expect((await addBot("K7P4XM", 1, "easy")).error).toMatch(/anfitrião/);

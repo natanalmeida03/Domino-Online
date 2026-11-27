@@ -92,6 +92,31 @@ export function canAddBot(room: WaitingRoomState, actorId: string, team: Team): 
   return actorId === room.hostId && freeSeats(room.players, team, room.rules.format).length > 0;
 }
 
+/**
+ * Senta um bot na primeira cadeira livre do time. Devolve a mesma lista quando o time
+ * está cheio.
+ */
+export function addBotPlayer(
+  players: readonly RoomPlayer[],
+  bot: { key: string; name: string; team: Team; level: BotLevel },
+  format: GameFormat,
+): readonly RoomPlayer[] {
+  const [seat] = freeSeats(players, bot.team, format);
+  if (seat === undefined) return players;
+  return [
+    ...players,
+    {
+      userId: bot.key,
+      name: bot.name,
+      team: bot.team,
+      seat,
+      isReady: true,
+      isConnected: true,
+      botLevel: bot.level,
+    },
+  ];
+}
+
 /** O anfitrião move qualquer jogador; os demais só movem a si mesmos. */
 export function canMovePlayer(room: WaitingRoomState, actorId: string, targetId: string): boolean {
   return actorId === room.hostId || actorId === targetId;

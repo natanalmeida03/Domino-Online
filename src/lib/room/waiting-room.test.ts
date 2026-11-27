@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addBotPlayer,
   canChangeFormat,
   canMovePlayer,
   canRemovePlayer,
@@ -45,6 +46,27 @@ describe("times e cadeiras", () => {
     expect(hasFreeSeat([host, rafa, marina], 0, "pairs")).toBe(false);
     expect(hasFreeSeat([host, rafa, marina], 1, "pairs")).toBe(true);
     expect(hasFreeSeat([marina], 1, "solo")).toBe(false);
+  });
+});
+
+describe("addBotPlayer", () => {
+  const bot = { key: "bot:x", name: "Pikachu", team: 1 as const, level: "hard" as const };
+
+  it("senta o bot pronto na primeira cadeira livre do time", () => {
+    expect(addBotPlayer([host, rafa, marina], bot, "pairs").at(-1)).toEqual({
+      userId: "bot:x",
+      name: "Pikachu",
+      team: 1,
+      seat: 3,
+      isReady: true,
+      isConnected: true,
+      botLevel: "hard",
+    });
+  });
+
+  it("devolve a mesma lista com o time cheio", () => {
+    const players = [host, rafa, marina];
+    expect(addBotPlayer(players, { ...bot, team: 0 }, "pairs")).toBe(players);
   });
 });
 

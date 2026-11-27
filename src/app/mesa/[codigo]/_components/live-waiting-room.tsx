@@ -25,7 +25,9 @@ import {
   hasCancelNotice,
 } from "@/lib/match/cancel-notice";
 import { withPresence } from "@/lib/room/room-snapshot";
+import { pickBotName } from "@/lib/game/bot";
 import {
+  addBotPlayer,
   movePlayerToTeam,
   normalizeHouseRules,
   removePlayer as removePlayerFromList,
@@ -293,7 +295,17 @@ export function LiveWaitingRoom({ code, initialView }: { code: string; initialVi
           )
         }
         onStart={() => run(() => startMatch(code))}
-        onAddBot={(team, level) => run(() => addBot(code, team, level))}
+        onAddBot={(team, level) => {
+          const used = room.players.filter((player) => player.botLevel).map((player) => player.name);
+          const name = pickBotName(used, Math.random);
+          const key = `bot:pendente-${nextPendingId.current}`;
+          void run(
+            () => addBot(code, team, level, name),
+            onPlayers((current) =>
+              addBotPlayer(current.players, { key, name, team, level }, current.rules.format),
+            ),
+          );
+        }}
         onSetBotLevel={(userId, level) =>
           run(
             () => setBotLevel(code, userId, level),

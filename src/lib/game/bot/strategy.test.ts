@@ -5,7 +5,7 @@ import { finishRound, resolveTurn } from "../turn";
 import type { MatchScore, Move, RoundState, Seat, Tile } from "../types";
 import { BOT_LEVELS, chooseMove, isBotLevel, knownMissing, type BotLevel, type BotView } from "./strategy";
 import { PLAYER_NAME_MAX_LENGTH } from "@/lib/player-name";
-import { BOT_NAMES, pickBotName } from "./names";
+import { BOT_NAMES, chooseBotName, pickBotName } from "./names";
 
 const board = (tiles: Tile[]) => ({ tiles, openingTile: null });
 
@@ -108,6 +108,18 @@ describe("pickBotName", () => {
 
   it("repete quando todos os nomes já estão em uso", () => {
     expect(BOT_NAMES).toContain(pickBotName(BOT_NAMES, first));
+  });
+});
+
+describe("chooseBotName", () => {
+  it("usa o nome pedido quando é de bot e está livre", () => {
+    expect(chooseBotName("Eevee", ["Pikachu"], first)).toBe("Eevee");
+  });
+
+  it("sorteia outro quando o nome pedido é inválido ou já está na mesa", () => {
+    expect(chooseBotName("Fulano", [], first)).toBe(BOT_NAMES[0]);
+    expect(chooseBotName("Pikachu", ["Pikachu"], first)).not.toBe("Pikachu");
+    expect(BOT_NAMES).toContain(chooseBotName(undefined, [], first));
   });
 });
 
